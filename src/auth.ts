@@ -28,6 +28,20 @@ export interface SessionUser {
   sub: string;
   email: string | null;
   name: string | null;
+  /** Auth0 RBAC roles from the ID token's ROLES_CLAIM, as of the rider's last login. */
+  roles: string[];
+}
+
+/**
+ * Namespaced custom claim that the "Add roles to tokens" post-login Action puts on the
+ * ID token (see docs/auth0.md). Its value is the user's Auth0 role names.
+ */
+export const ROLES_CLAIM = 'https://shreddit.world/roles';
+/** Auth0 role that unlocks the organizer dashboard at /admin. */
+export const ADMIN_ROLE = 'admin';
+
+export function isAdmin(user: SessionUser | null | undefined): boolean {
+  return !!user?.roles.includes(ADMIN_ROLE);
 }
 
 export interface Auth0Profile {
@@ -37,6 +51,7 @@ export interface Auth0Profile {
   name: string | null;
   given_name: string | null;
   family_name: string | null;
+  roles: string[];
 }
 
 export interface AuthConfig {
@@ -132,7 +147,8 @@ export async function readSession(c: Context, env: AuthEnv): Promise<SessionUser
   const p = decodeJson<SessionPayload>(raw);
   if (!p || typeof p.id !== 'number' || typeof p.sub !== 'string' || typeof p.exp !== 'number') return null;
   if (p.exp * 1000 < Date.now()) return null;
-  return { id: p.id, sub: p.sub, email: p.email ?? null, name: p.name ?? null };
+  const roles = Array.isArray(p.roles) ? p.roles.filter((r): r is string => typeof r === 'string') : [];
+  return { id: p.id, sub: p.sub, email: p.email ?? null, name: p.name ?? null, roles };
 }
 
 export function endSession(c: Context): void {
@@ -221,6 +237,8 @@ export async function finishLogin(c: Context, cfg: AuthConfig): Promise<{ profil
     throw new LoginError('Login could not be verified. Please try again.');
   }
   const s = (k: string) => (typeof claims[k] === 'string' && claims[k] ? (claims[k] as string) : null);
+  const rawRoles = claims[ROLES_CLAIM];
+  const roles = Array.isArray(rawRoles) ? rawRoles.filter((r): r is string => typeof r === 'string').slice(0, 50) : [];
   return {
     profile: {
       sub: claims.sub,
@@ -229,6 +247,7 @@ export async function finishLogin(c: Context, cfg: AuthConfig): Promise<{ profil
       name: s('name'),
       given_name: s('given_name'),
       family_name: s('family_name'),
+      roles,
     },
     returnTo: txn.returnTo,
   };

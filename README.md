@@ -1,8 +1,9 @@
 # Shreddit World
 
 A bike race finder and registration app. Riders search races by discipline,
-state, date and keyword, then register in about a minute. Organizers get a
-password-protected dashboard to add races, see riders and export a CSV.
+state, date and keyword, then register in about a minute. Organizers (Auth0
+accounts with the `admin` role) get a dashboard to add races, see riders and
+export a CSV.
 
 **Stack:** TypeScript, [Hono](https://hono.dev) (server-rendered JSX, no client
 JavaScript), [Cloudflare Workers](https://developers.cloudflare.com/workers/)
@@ -22,7 +23,8 @@ storage with generous daily read/write allowances.
 - Capacity limits, registration close dates and one entry per account (and per email) per race, enforced in the database
 - `/registrations/:code` confirmation page (owner only); `/registrations/lookup` (code + email) still finds
   registrations made before login was required
-- `/admin` (HTTP Basic auth, user `admin`): race list with counts, add a race, rider list, CSV export
+- `/admin` (Auth0 login with the `admin` role, see [docs/auth0.md](docs/auth0.md#2-organizer-access-the-admin-role)):
+  race list with counts, add a race, rider list, CSV export
 - `/api/races` and `/api/races/:slug`: public JSON (same filters as the search page), including each race's photo and credit
 - Race pages with a hero photo, tagline, venue and start time, course notes, day-of schedule, fee tiers and what's included
 - `/photos`: credits for every race photo (author, license, source)
@@ -38,7 +40,7 @@ bash, except use `cp` for `Copy-Item`.
 
 ```powershell
 npm install
-Copy-Item .dev.vars.example .dev.vars   # ADMIN_PASSWORD + Auth0 settings (see docs/auth0.md)
+Copy-Item .dev.vars.example .dev.vars   # Auth0 settings (see docs/auth0.md)
 npm run db:setup:local                  # create tables, then load 17 demo races and ~2,600 demo riders
 npm run dev                             # cf dev, http://localhost:8787
 ```
@@ -51,7 +53,8 @@ over, run `Remove-Item -Recurse -Force .cloudflare\state` and then
 `npm run db:setup:local` again. You don't need a Cloudflare account or the real database ID for
 local work.
 
-Organizer dashboard: <http://localhost:8787/admin> (user `admin`, password from `.dev.vars`).
+Organizer dashboard: <http://localhost:8787/admin>. Log in with an Auth0
+account that has the `admin` role ([setup](docs/auth0.md#2-organizer-access-the-admin-role)).
 
 ```powershell
 npm run typecheck
@@ -88,9 +91,9 @@ Enduro, and leaves Timberline Enduro with 6 spots.
    and paste the printed `id` into `D1_DATABASE_ID` in `cloudflare.config.ts`.
 3. Create tables and (optionally) demo data:
    `npm run db:migrate:remote` and `npm run db:seed:remote`
-4. Put the production secrets in a git-ignored `.env.production` file
-   (`ADMIN_PASSWORD` for the organizer dashboard, plus the Auth0 values from
-   [docs/auth0.md](docs/auth0.md)).
+4. Put the production secrets (the four Auth0/session values from
+   [docs/auth0.md](docs/auth0.md)) in a git-ignored `.env.production` file, and
+   set up the `admin` role and post-login Action in Auth0 so you can reach `/admin`.
 5. Deploy with the secrets: `npm run deploy:secrets`. The app is live at
    `https://shreddit-world.<your-subdomain>.workers.dev`.
 

@@ -31,7 +31,6 @@ export default defineConfig({
       // Secrets: values are never stored here.
       //   local:  put them in .dev.vars (copy .dev.vars.example)
       //   remote: npm run secrets:put  (see docs/auth0.md)
-      ADMIN_PASSWORD: bindings.secret(),
       AUTH0_DOMAIN: bindings.secret(),
       AUTH0_CLIENT_ID: bindings.secret(),
       AUTH0_CLIENT_SECRET: bindings.secret(),

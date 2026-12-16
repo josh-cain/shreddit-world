@@ -1,1 +1,10 @@
 ADMIN_PASSWORD=change-me
+
+# Rider login (Auth0). See docs/auth0.md. Without these, races are browsable
+# but registration shows "Rider login isn't set up yet".
+AUTH0_DOMAIN=your-tenant.us.auth0.com
+AUTH0_CLIENT_ID=
+AUTH0_CLIENT_SECRET=
+# Any long random string; signs the login cookie. Generate one in PowerShell:
+#   [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+SESSION_SECRET=

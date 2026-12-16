@@ -49,7 +49,22 @@ export interface Registration {
   category: string;
   team: string | null;
   emergency_contact: string;
+  user_id: number | null;
   created_at: string;
+}
+
+export interface User {
+  id: number;
+  auth0_sub: string;
+  email: string | null;
+  email_verified: number;
+  name: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  team: string | null;
+  emergency_contact: string | null;
+  created_at: string;
+  last_login_at: string;
 }
 
 export interface RaceSearch {
@@ -135,34 +150,95 @@ export async function createRegistration(
   db: D1Database,
   race: Pick<Race, 'id'>,
   reg: NewRegistration,
+  userId: number,
 ): Promise<RegisterResult> {
   const code = confirmationCode();
   try {
-    const result = await db
-      .prepare(
-        `INSERT INTO registrations
-           (race_id, confirmation_code, first_name, last_name, email, category, team, emergency_contact)
-         SELECT r.id, ?, ?, ?, ?, ?, ?, ?
-         FROM races r
-         WHERE r.id = ?
-           AND (SELECT COUNT(*) FROM registrations g WHERE g.race_id = r.id) < r.capacity`,
-      )
-      .bind(code, reg.first_name, reg.last_name, reg.email, reg.category, reg.team, reg.emergency_contact, race.id)
-      .run();
-    if (result.meta.changes === 0) return { ok: false, reason: 'full' };
+    const [result] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO registrations
+             (race_id, confirmation_code, first_name, last_name, email, category, team, emergency_contact, user_id)
+           SELECT r.id, ?, ?, ?, ?, ?, ?, ?, ?
+           FROM races r
+           WHERE r.id = ?
+             AND (SELECT COUNT(*) FROM registrations g WHERE g.race_id = r.id) < r.capacity`,
+        )
+        .bind(code, reg.first_name, reg.last_name, reg.email, reg.category, reg.team, reg.emergency_contact, userId, race.id),
+      // Remember the rider's details on their account to prefill their next registration.
+      db
+        .prepare(
+          `UPDATE users SET first_name = ?, last_name = ?, team = ?, emergency_contact = ?
+           WHERE id = ? AND changes() > 0`,
+        )
+        .bind(reg.first_name, reg.last_name, reg.team, reg.emergency_contact, userId),
+    ]);
+    if (!result || result.meta.changes === 0) return { ok: false, reason: 'full' };
     return { ok: true, confirmation_code: code };
   } catch (err) {
-    if (err instanceof Error && /UNIQUE constraint failed: registrations\.race_id, registrations\.email/.test(err.message)) {
+    if (
+      err instanceof Error &&
+      /UNIQUE constraint failed: registrations\.race_id, registrations\.(email|user_id)/.test(err.message)
+    ) {
       return { ok: false, reason: 'duplicate' };
     }
     throw err;
   }
 }
 
+/** Creates or refreshes the rider's account from their Auth0 profile. */
+export async function upsertUser(
+  db: D1Database,
+  p: { sub: string; email: string | null; email_verified: boolean; name: string | null; given_name: string | null; family_name: string | null },
+): Promise<User> {
+  const user = await db
+    .prepare(
+      `INSERT INTO users (auth0_sub, email, email_verified, name, first_name, last_name)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (auth0_sub) DO UPDATE SET
+         email = excluded.email,
+         email_verified = excluded.email_verified,
+         name = excluded.name,
+         first_name = COALESCE(users.first_name, excluded.first_name),
+         last_name = COALESCE(users.last_name, excluded.last_name),
+         last_login_at = datetime('now')
+       RETURNING *`,
+    )
+    .bind(p.sub, p.email, p.email_verified ? 1 : 0, p.name, p.given_name, p.family_name)
+    .first<User>();
+  if (!user) throw new Error('upsertUser returned no row');
+  return user;
+}
+
+export async function getUser(db: D1Database, id: number): Promise<User | null> {
+  return db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<User>();
+}
+
+export type UserRegistration = Registration & {
+  race_slug: string;
+  race_name: string;
+  start_date: string;
+  city: string;
+  region: string;
+};
+
+export async function listUserRegistrations(db: D1Database, userId: number): Promise<UserRegistration[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT g.*, r.slug AS race_slug, r.name AS race_name, r.start_date, r.city, r.region
+       FROM registrations g JOIN races r ON r.id = g.race_id
+       WHERE g.user_id = ?
+       ORDER BY r.start_date DESC, g.id DESC`,
+    )
+    .bind(userId)
+    .all<UserRegistration>();
+  return results;
+}
+
 export async function getRegistration(
   db: D1Database,
   code: string,
-): Promise<(Registration & { race_slug: string; race_name: string; start_date: string; city: string; region: string }) | null> {
+): Promise<UserRegistration | null> {
   return db
     .prepare(
       `SELECT g.*, r.slug AS race_slug, r.name AS race_name, r.start_date, r.city, r.region

@@ -1,4 +1,5 @@
 import type { Child } from 'hono/jsx';
+import type { SessionUser } from '../auth';
 
 const CSS = `
 :root {
@@ -15,6 +16,12 @@ header.site .wrap { display: flex; align-items: center; justify-content: space-b
 .brand span { color: var(--accent); }
 nav a { color: var(--muted); text-decoration: none; margin-left: 1rem; }
 nav a:hover { color: var(--text); }
+nav { display: flex; align-items: center; flex-wrap: wrap; }
+nav form { display: inline; margin-left: 1rem; }
+nav .who { color: var(--muted); margin-left: 1rem; font-size: .85rem; }
+button.link { background: none; border: 0; padding: 0; color: var(--muted); font-weight: 400; cursor: pointer; }
+button.link:hover { color: var(--text); }
+.btn.big { font-size: 1.05rem; padding: .75rem 1.3rem; }
 .wrap { max-width: 1040px; margin: 0 auto; padding: 1rem 1.25rem; }
 main.wrap { padding-top: 2rem; padding-bottom: 4rem; }
 h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 .5rem; }
@@ -61,7 +68,7 @@ th { color: var(--muted); font-weight: 600; }
 footer.site { border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
 `;
 
-export function Layout(props: { title?: string; siteName: string; children: Child }) {
+export function Layout(props: { title?: string; siteName: string; user?: SessionUser | null; path?: string; children: Child }) {
   const title = props.title ? `${props.title} · ${props.siteName}` : `${props.siteName} · Find your next bike race`;
   return (
     <html lang="en">
@@ -84,8 +91,20 @@ export function Layout(props: { title?: string; siteName: string; children: Chil
             </a>
             <nav>
               <a href="/races">Find a race</a>
-              <a href="/registrations/lookup">My registration</a>
+              {props.user ? <a href="/me/registrations">My registrations</a> : null}
               <a href="/admin">Organizers</a>
+              {props.user ? (
+                <>
+                  <span class="who">{props.user.email ?? props.user.name ?? 'Signed in'}</span>
+                  <form method="post" action="/logout">
+                    <button type="submit" class="link">
+                      Log out
+                    </button>
+                  </form>
+                </>
+              ) : (
+                <a href={`/login?returnTo=${encodeURIComponent(props.path ?? '/')}`}>Log in</a>
+              )}
             </nav>
           </div>
         </header>

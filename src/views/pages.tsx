@@ -1,4 +1,4 @@
-import { DISCIPLINES, type RaceSearch, type RaceWithCount, type Registration } from '../db';
+import { DISCIPLINES, type RaceSearch, type RaceWithCount, type Registration, type UserRegistration } from '../db';
 import { raceCategories, type FieldErrors } from '../validation';
 
 export function formatDate(iso: string): string {
@@ -135,7 +135,14 @@ export function RaceListPage(props: { races: RaceWithCount[]; search: RaceSearch
 
 export type RegistrationFormState = { errors?: FieldErrors; values?: Record<string, string>; notice?: string };
 
-export function RaceDetailPage(props: { race: RaceWithCount; today: string; form?: RegistrationFormState }) {
+export function RaceDetailPage(props: {
+  race: RaceWithCount;
+  today: string;
+  form?: RegistrationFormState;
+  /** The logged-in rider, or null if they need to log in before registering. */
+  rider: { email: string | null; name: string | null } | null;
+  loginEnabled: boolean;
+}) {
   const { race } = props;
   const status = registrationStatus(race, props.today);
   const errors = props.form?.errors ?? {};
@@ -203,6 +210,17 @@ export function RaceDetailPage(props: { race: RaceWithCount; today: string; form
           {props.form?.notice ? <div class="notice bad">{props.form.notice}</div> : null}
           {!status.open ? (
             <p class="status-closed">{status.label}.</p>
+          ) : !props.rider ? (
+            <>
+              <p>Log in or create a free account to register. Your registrations are saved to your account.</p>
+              {props.loginEnabled ? (
+                <a class="btn big" href={`/login?returnTo=${encodeURIComponent(`/races/${race.slug}#register`)}`}>
+                  Log in to register
+                </a>
+              ) : (
+                <p class="muted">Rider login isn't set up yet, so registration is unavailable.</p>
+              )}
+            </>
           ) : (
             <form method="post" action={`/races/${race.slug}/register`}>
               <div class="row">
@@ -219,7 +237,14 @@ export function RaceDetailPage(props: { race: RaceWithCount; today: string; form
               </div>
               <div class="field">
                 <label for="email">Email</label>
-                <input id="email" name="email" type="email" required value={values.email ?? ''} autocomplete="email" />
+                {props.rider.email ? (
+                  <>
+                    <input id="email" type="email" value={props.rider.email} readonly disabled />
+                    <div class="muted" style="font-size:.8rem">From your account.</div>
+                  </>
+                ) : (
+                  <input id="email" name="email" type="email" required value={values.email ?? ''} autocomplete="email" />
+                )}
                 {err('email')}
               </div>
               <div class="field">
@@ -282,10 +307,13 @@ export function ConfirmationPage(props: {
       </p>
       <p>Your confirmation code:</p>
       <p class="code">{reg.confirmation_code}</p>
-      <p class="muted">Save this code. You'll need it, along with your email, to look up your registration.</p>
+      <p class="muted">Bring this code to packet pickup. You can always find it under "My registrations".</p>
       <p>
         <a class="btn secondary" href={`/races/${reg.race_slug}`}>
           Back to race
+        </a>{' '}
+        <a class="btn secondary" href="/me/registrations">
+          My registrations
         </a>
       </p>
     </section>
@@ -308,6 +336,79 @@ export function LookupPage(props: { error?: string; code?: string; email?: strin
         </div>
         <button type="submit">Look up</button>
       </form>
+    </section>
+  );
+}
+
+export function MyRegistrationsPage(props: { regs: UserRegistration[]; today: string }) {
+  const upcoming = props.regs.filter((r) => r.start_date >= props.today).reverse();
+  const past = props.regs.filter((r) => r.start_date < props.today);
+  const table = (rows: UserRegistration[]) => (
+    <table>
+      <thead>
+        <tr>
+          <th>Race</th>
+          <th>Date</th>
+          <th>Where</th>
+          <th>Category</th>
+          <th>Confirmation</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr>
+            <td>
+              <a href={`/races/${r.race_slug}`}>{r.race_name}</a>
+            </td>
+            <td>{formatDate(r.start_date)}</td>
+            <td>
+              {r.city}, {r.region}
+            </td>
+            <td>{r.category}</td>
+            <td>
+              <a href={`/registrations/${r.confirmation_code}`}>{r.confirmation_code}</a>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+  return (
+    <>
+      <h1>My registrations</h1>
+      {props.regs.length === 0 ? (
+        <p class="muted">
+          You haven't registered for any races yet. <a href="/races">Find a race →</a>
+        </p>
+      ) : (
+        <>
+          <h2>Upcoming</h2>
+          {upcoming.length ? table(upcoming) : <p class="muted">Nothing on the calendar. <a href="/races">Find a race →</a></p>}
+          {past.length ? (
+            <>
+              <h2>Past</h2>
+              {table(past)}
+            </>
+          ) : null}
+        </>
+      )}
+    </>
+  );
+}
+
+export function LoginErrorPage(props: { message: string }) {
+  return (
+    <section class="panel" style="max-width: 560px">
+      <h1>Couldn't log you in</h1>
+      <div class="notice bad">{props.message}</div>
+      <p>
+        <a class="btn" href="/login">
+          Try again
+        </a>{' '}
+        <a class="btn secondary" href="/races">
+          Back to races
+        </a>
+      </p>
     </section>
   );
 }

@@ -14,8 +14,12 @@ storage with generous daily read/write allowances.
 
 - `/` and `/races`: search and filter upcoming races (keyword, discipline, state, date range)
 - `/races/:slug`: race details plus a registration form (category, team, emergency contact, waiver)
-- Capacity limits, registration close dates and one entry per email per race, enforced in the database
-- `/registrations/:code` confirmation page and `/registrations/lookup` (code + email)
+- Rider login with [Auth0](docs/auth0.md): browsing is public, registering requires login. Registrations
+  are saved against the rider's Auth0 account (`sub`), and their details prefill the next registration
+- `/me/registrations`: a logged-in rider's upcoming and past registrations
+- Capacity limits, registration close dates and one entry per account (and per email) per race, enforced in the database
+- `/registrations/:code` confirmation page (owner only); `/registrations/lookup` (code + email) still finds
+  registrations made before login was required
 - `/admin` (HTTP Basic auth, user `admin`): race list with counts, add a race, rider list, CSV export
 - `/api/races` and `/api/races/:slug`: public JSON (same filters as the search page)
 - CSRF protection on form posts and standard security headers
@@ -29,7 +33,7 @@ Requires Node 22+.
 
 ```sh
 npm install
-cp .dev.vars.example .dev.vars     # sets ADMIN_PASSWORD for local dev
+cp .dev.vars.example .dev.vars     # ADMIN_PASSWORD + Auth0 settings (see docs/auth0.md)
 npm run db:migrate:local           # create tables in the local D1 database
 npm run db:seed:local              # load 10 demo races
 npm run dev                        # http://localhost:8787
@@ -50,6 +54,7 @@ npm test        # Vitest running inside the Workers runtime against a real local
 3. Create tables and (optionally) demo data:
    `npm run db:migrate:remote` and `npm run db:seed:remote`
 4. Set the organizer password: `npx wrangler secret put ADMIN_PASSWORD`
+   and the Auth0 secrets ([docs/auth0.md](docs/auth0.md)).
 5. Deploy: `npm run deploy`. The app is live at
    `https://shreddit-world.<your-subdomain>.workers.dev`.
 
@@ -62,7 +67,8 @@ two Cloudflare gives you, then uncomment `routes` in `wrangler.jsonc` and deploy
 ## Project layout
 
 ```
-src/index.tsx        routes (pages, JSON API, admin)
+src/index.tsx        routes (pages, login, JSON API, admin)
+src/auth.ts          Auth0 login (OIDC code flow + PKCE) and the signed session cookie
 src/db.ts            D1 queries and types
 src/validation.ts    form/query parsing and validation
 src/views/           JSX pages and layout (CSS lives in layout.tsx)
@@ -71,7 +77,7 @@ seeds/races.sql      demo races (fictional)
 test/                Vitest tests (run in workerd via @cloudflare/vitest-plugin)
 ```
 
-Adding a schema change: create `migrations/0002_<name>.sql`, then run
+Adding a schema change: create the next `migrations/NNNN_<name>.sql`, then run
 `npm run db:migrate:local` (and `:remote` before deploying).
 
 ## Notes

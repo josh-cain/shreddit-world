@@ -9,17 +9,35 @@ import {
   createRegistration,
   getRaceBySlug,
   getRegistration,
+  getUser,
   listRegions,
   listRegistrations,
+  listUserRegistrations,
   searchRaces,
+  upsertUser,
   type RaceWithCount,
 } from './db';
+import {
+  authConfig,
+  beginLogin,
+  endSession,
+  finishLogin,
+  LoginError,
+  logoutUrl,
+  readSession,
+  safeReturnTo,
+  startSession,
+  type AuthEnv,
+  type SessionUser,
+} from './auth';
 import { parseRace, parseRegistration, parseSearch } from './validation';
 import { Layout } from './views/layout';
 import {
   ConfirmationPage,
   HomePage,
+  LoginErrorPage,
   LookupPage,
+  MyRegistrationsPage,
   NotFoundPage,
   RaceDetailPage,
   RaceListPage,
@@ -27,28 +45,32 @@ import {
 } from './views/pages';
 import { AdminHome, AdminNewRace, AdminRace } from './views/admin';
 
-export interface Env {
+export interface Env extends AuthEnv {
   DB: D1Database;
   SITE_NAME: string;
   ADMIN_PASSWORD?: string;
 }
 
-type AppEnv = { Bindings: Env };
+type AppEnv = { Bindings: Env; Variables: { user: SessionUser | null } };
 type Ctx = Context<AppEnv>;
 
 const app = new Hono<AppEnv>();
 
 app.use(secureHeaders());
 app.use(csrf());
+app.use(async (c, next) => {
+  c.set('user', await readSession(c, c.env));
+  await next();
+});
 
 /** Today's date (UTC) as YYYY-MM-DD. */
 function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function page(c: Ctx, title: string | undefined, body: Child, status: 200 | 400 | 404 | 409 = 200) {
+function page(c: Ctx, title: string | undefined, body: Child, status: 200 | 400 | 403 | 404 | 409 | 503 = 200) {
   return c.html(
-    <Layout title={title} siteName={c.env.SITE_NAME}>
+    <Layout title={title} siteName={c.env.SITE_NAME} user={c.get('user')} path={new URL(c.req.url).pathname}>
       {body}
     </Layout>,
     status,
@@ -71,27 +93,53 @@ app.get('/races', async (c) => {
 app.get('/races/:slug', async (c) => {
   const race = await getRaceBySlug(c.env.DB, c.req.param('slug'));
   if (!race) return page(c, 'Not found', <NotFoundPage />, 404);
-  return page(c, race.name, <RaceDetailPage race={race} today={today()} />);
+  const sessionUser = c.get('user');
+  const user = sessionUser ? await getUser(c.env.DB, sessionUser.id) : null;
+  const values: Record<string, string> = {};
+  if (user) {
+    values.first_name = user.first_name ?? '';
+    values.last_name = user.last_name ?? '';
+    values.team = user.team ?? '';
+    values.emergency_contact = user.emergency_contact ?? '';
+  }
+  return page(
+    c,
+    race.name,
+    <RaceDetailPage race={race} today={today()} rider={riderView(c)} loginEnabled={!!authConfig(c.env)} form={{ values }} />,
+  );
 });
+
+/** The logged-in rider as the registration form needs them. */
+function riderView(c: Ctx) {
+  const u = c.get('user');
+  return u ? { email: u.email, name: u.name } : null;
+}
 
 app.post('/races/:slug/register', async (c) => {
   const race = await getRaceBySlug(c.env.DB, c.req.param('slug'));
   if (!race) return page(c, 'Not found', <NotFoundPage />, 404);
 
+  const user = c.get('user');
+  // Registration requires an Auth0 login. Send the rider to log in, then back to this race.
+  if (!user) return c.redirect(`/login?returnTo=${encodeURIComponent(`/races/${race.slug}#register`)}`, 303);
+
   const rerender = (form: Parameters<typeof RaceDetailPage>[0]['form'], status: 400 | 409) =>
-    page(c, race.name, <RaceDetailPage race={race} today={today()} form={form} />, status);
+    page(c, race.name, <RaceDetailPage race={race} today={today()} rider={riderView(c)} loginEnabled form={form} />, status);
 
   const status = registrationStatus(race, today());
   if (!status.open) return rerender({ notice: `${status.label}.` }, 409);
 
-  const parsed = parseRegistration(await c.req.parseBody(), race);
+  const body = await c.req.parseBody();
+  // The account's email wins over anything posted, so registrations match the Auth0 profile.
+  if (user.email) body.email = user.email;
+  const parsed = parseRegistration(body, race);
   if (!parsed.ok) return rerender({ errors: parsed.errors, values: parsed.values }, 400);
 
-  const result = await createRegistration(c.env.DB, race, parsed.value);
+  const result = await createRegistration(c.env.DB, race, parsed.value, user.id);
   if (!result.ok) {
     const notice =
       result.reason === 'duplicate'
-        ? 'That email is already registered for this race. Use "My registration" to find your confirmation.'
+        ? 'You (or that email) are already registered for this race. See "My registrations" for your confirmation.'
         : 'Sorry, this race just sold out.';
     return rerender({ notice, values: { ...parsed.value, team: parsed.value.team ?? '' } }, 409);
   }
@@ -116,10 +164,59 @@ app.post('/registrations/lookup', async (c) => {
   return page(c, 'My registration', <ConfirmationPage reg={reg} justRegistered={false} />);
 });
 
+app.get('/me/registrations', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.redirect(`/login?returnTo=${encodeURIComponent('/me/registrations')}`, 303);
+  const regs = await listUserRegistrations(c.env.DB, user.id);
+  return page(c, 'My registrations', <MyRegistrationsPage regs={regs} today={today()} />);
+});
+
 app.get('/registrations/:code', async (c) => {
   const reg = await getRegistration(c.env.DB, c.req.param('code').toUpperCase());
-  if (!reg) return page(c, 'Not found', <NotFoundPage />, 404);
+  // Registrations tied to an account are only shown to that rider.
+  if (!reg || (reg.user_id != null && reg.user_id !== c.get('user')?.id)) {
+    return page(c, 'Not found', <NotFoundPage />, 404);
+  }
   return page(c, 'Registration confirmed', <ConfirmationPage reg={reg} justRegistered={c.req.query('new') === '1'} />);
+});
+
+// ---------- Rider login (Auth0) ----------
+
+const loginDisabled = (c: Ctx) =>
+  page(
+    c,
+    'Login unavailable',
+    <LoginErrorPage message="Rider login isn't configured yet. Set the AUTH0_* and SESSION_SECRET secrets (see docs/auth0.md)." />,
+    503,
+  );
+
+app.get('/login', async (c) => {
+  const cfg = authConfig(c.env);
+  if (!cfg) return loginDisabled(c);
+  const returnTo = safeReturnTo(c.req.query('returnTo'));
+  if (c.get('user')) return c.redirect(returnTo, 303);
+  return c.redirect(await beginLogin(c, cfg, returnTo), 302);
+});
+
+app.get('/callback', async (c) => {
+  const cfg = authConfig(c.env);
+  if (!cfg) return loginDisabled(c);
+  try {
+    const { profile, returnTo } = await finishLogin(c, cfg);
+    const user = await upsertUser(c.env.DB, profile);
+    await startSession(c, cfg, { id: user.id, sub: user.auth0_sub, email: user.email, name: user.name });
+    return c.redirect(returnTo, 303);
+  } catch (err) {
+    if (err instanceof LoginError) return page(c, 'Login failed', <LoginErrorPage message={err.message} />, 400);
+    throw err;
+  }
+});
+
+// POST (with the CSRF check) so another site can't log riders out.
+app.post('/logout', (c) => {
+  endSession(c);
+  const cfg = authConfig(c.env);
+  return c.redirect(cfg ? logoutUrl(c, cfg) : '/', 303);
 });
 
 // ---------- JSON API ----------

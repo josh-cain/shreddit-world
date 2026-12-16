@@ -9,6 +9,10 @@ export default defineConfig({
         bindings: {
           TEST_MIGRATIONS: await readD1Migrations('./migrations'),
           ADMIN_PASSWORD: 'test-admin',
+          AUTH0_DOMAIN: 'shreddit-test.us.auth0.com',
+          AUTH0_CLIENT_ID: 'test-client-id',
+          AUTH0_CLIENT_SECRET: 'test-client-secret',
+          SESSION_SECRET: 'test-session-secret-0123456789abcdef',
         },
       },
     })),

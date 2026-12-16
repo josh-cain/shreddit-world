@@ -3,6 +3,8 @@ import { generateSignedCookie } from 'hono/cookie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_COOKIE, sessionCookieValue } from '../src/auth';
 import { upsertUser } from '../src/db';
+import { PHOTOS } from '../src/photos';
+import { RACES, buildSeedSql } from '../scripts/build-seed.mjs';
 
 const ORIGIN = 'http://example.com';
 const fetchApp = (path: string, init?: RequestInit) => exports.default.fetch(new Request(`${ORIGIN}${path}`, init));
@@ -341,5 +343,62 @@ describe('organizer admin', () => {
     const lines = csv.split('\r\n');
     expect(lines[0]).toBe('confirmation_code,first_name,last_name,email,category,team,emergency_contact,created_at');
     expect(lines[1]).toContain(`"'=HYPERLINK(""x"")"`);
+  });
+});
+
+describe('demo seed and photos', () => {
+  async function runSeed() {
+    // Same statement boundaries scripts/d1.mjs uses: ";" at the end of a line.
+    const statements = buildSeedSql(RACES, new Set(Object.keys(PHOTOS)))
+      .split(/;\n/)
+      .map((s) => s.replace(/^(--[^\n]*\n|\s)+/, '').trim())
+      .filter(Boolean);
+    for (const sql of statements) await env.DB.prepare(sql).run();
+  }
+
+  it('loads every demo race and rider, and can run again without duplicating', async () => {
+    await runSeed();
+    await runSeed();
+    const races = await env.DB.prepare('SELECT COUNT(*) AS n FROM races').first<{ n: number }>();
+    const regs = await env.DB.prepare('SELECT COUNT(*) AS n FROM registrations').first<{ n: number }>();
+    expect(races?.n).toBe(RACES.length);
+    expect(regs?.n).toBe(RACES.reduce((n, r) => n + r.demo_riders, 0));
+  });
+
+  it('shows the photo, schedule, fees and sold-out status on a race page', async () => {
+    await runSeed();
+    const html = await (await fetchApp('/races/summit-smash-enduro-2027')).text();
+    expect(html).toContain(`--img:url(&#39;/images/races/alpine-ridge.jpg&#39;)`);
+    expect(html).toContain('Photo: TRAILSOURCE.COM');
+    expect(html).toContain('Packet pickup and rider meeting');
+    expect(html).toContain('Shuttle back from stage 5');
+    expect(html).toContain('Sold out');
+
+    const api = await (await fetchApp('/api/races/summit-smash-enduro-2027')).json<{ race: { photo: { url: string }; spots_left: number } }>();
+    expect(api.race.photo.url).toBe('/images/races/alpine-ridge.jpg');
+    expect(api.race.spots_left).toBe(0);
+  });
+
+  it('credits every photo on /photos', async () => {
+    const html = await (await fetchApp('/photos')).text();
+    for (const p of Object.values(PHOTOS)) {
+      expect(html).toContain(p.src);
+      expect(html).toContain(p.license);
+    }
+  });
+
+  it('lets organizers pick a photo and add schedule lines', async () => {
+    const auth = { authorization: `Basic ${btoa('admin:test-admin')}` };
+    const base = { name: 'Pic Test', discipline: 'xc', start_date: '2099-06-01', registration_closes: '2099-05-31', city: 'Ely', region: 'MN' };
+    const bad = await fetchApp('/admin/races', form({ ...base, hero_image: 'nope' }, auth));
+    expect(bad.status).toBe(400);
+
+    const ok = await fetchApp(
+      '/admin/races',
+      form({ ...base, hero_image: 'dh-speed', start_time: '08:30', schedule: ' 8:00 AM | Pickup \r\n\r\n 8:30 AM | Start ' }, auth),
+    );
+    expect(ok.status).toBe(303);
+    const row = await env.DB.prepare('SELECT hero_image, start_time, schedule FROM races WHERE slug = ?').bind('pic-test-2099').first();
+    expect(row).toEqual({ hero_image: 'dh-speed', start_time: '08:30', schedule: '8:00 AM | Pickup\n8:30 AM | Start' });
   });
 });

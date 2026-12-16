@@ -1,3 +1,4 @@
+import { getPhoto } from './photos';
 import { isDiscipline, type NewRace, type NewRegistration, type Race, type RaceSearch } from './db';
 
 export type FieldErrors = Record<string, string>;
@@ -91,6 +92,14 @@ export function parseRace(form: FormLike): Parsed<NewRace> {
     organizer: str(form, 'organizer', 120),
     website: str(form, 'website', 300),
     description: str(form, 'description', 4000),
+    tagline: str(form, 'tagline', 200),
+    hero_image: str(form, 'hero_image', 60),
+    venue: str(form, 'venue', 120),
+    start_time: str(form, 'start_time', 5),
+    course: str(form, 'course', 2000),
+    schedule: str(form, 'schedule', 2000),
+    fee_tiers: str(form, 'fee_tiers', 1000),
+    included: str(form, 'included', 1000),
   };
   const errors: FieldErrors = {};
   if (!values.name) errors.name = 'Name is required.';
@@ -126,6 +135,8 @@ export function parseRace(form: FormLike): Parsed<NewRace> {
     .filter(Boolean)
     .join(',');
   if (values.website && !/^https?:\/\//.test(values.website)) errors.website = 'Must start with http:// or https://';
+  if (values.hero_image && !getPhoto(values.hero_image)) errors.hero_image = 'Pick a photo from the list.';
+  if (values.start_time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(values.start_time)) errors.start_time = 'Use HH:MM (24-hour).';
 
   if (Object.keys(errors).length || !isDiscipline(values.discipline)) return { ok: false, errors, values };
   return {
@@ -147,6 +158,39 @@ export function parseRace(form: FormLike): Parsed<NewRace> {
       organizer: values.organizer,
       website: values.website || null,
       description: values.description,
+      tagline: values.tagline,
+      hero_image: values.hero_image || null,
+      venue: values.venue,
+      start_time: values.start_time || null,
+      course: multiline(values.course),
+      schedule: multiline(values.schedule),
+      fee_tiers: multiline(values.fee_tiers),
+      included: multiline(values.included),
     },
   };
+}
+
+/** Normalizes a one-item-per-line textarea: trims lines and drops blank ones. */
+function multiline(v: string): string {
+  return v
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+/** Splits a multi-line field into items. */
+export function lines(v: string | null | undefined): string[] {
+  return (v ?? '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+}
+
+/** Splits "left | right" lines (schedule, fee tiers) into pairs. */
+export function pairs(v: string | null | undefined): [string, string][] {
+  return lines(v).map((l) => {
+    const i = l.indexOf('|');
+    return i === -1 ? ['', l] : [l.slice(0, i).trim(), l.slice(i + 1).trim()];
+  });
 }

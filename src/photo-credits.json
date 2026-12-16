@@ -1,0 +1,145 @@
+{
+  "ridge-race": {
+    "src": "/images/races/ridge-race.jpg",
+    "alt": "Two numbered racers riding a high mountain trail at sunset",
+    "title": "30072015 sv tutteberget-7319",
+    "author": "Offroadfinnmark",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source_url": "https://commons.wikimedia.org/wiki/File:30072015_sv_tutteberget-7319.jpg",
+    "width": 1280,
+    "height": 853
+  },
+  "xc-rock-garden": {
+    "src": "/images/races/xc-rock-garden.jpg",
+    "alt": "Mountain bike racers threading through a rocky forest section",
+    "title": "10K mountain bike race over rough terrain",
+    "author": "Shane T. McCoy",
+    "license": "Public domain",
+    "license_url": null,
+    "source_url": "https://commons.wikimedia.org/wiki/File:10K_mountain_bike_race_over_rough_terrain.jpg",
+    "width": 1280,
+    "height": 840
+  },
+  "xc-singletrack": {
+    "src": "/images/races/xc-singletrack.jpg",
+    "alt": "Rider climbing hardwood forest singletrack",
+    "title": "MTB cyclist (Mohican State Park)",
+    "author": "AMcDermot",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source_url": "https://commons.wikimedia.org/wiki/File:MTB_cyclist_(Mohican_State_Park).jpg",
+    "width": 1280,
+    "height": 853
+  },
+  "forest-singletrack": {
+    "src": "/images/races/forest-singletrack.jpg",
+    "alt": "Mountain bike leaning by a tall tree on a winding forest trail",
+    "title": "\"Whatsup\" MTB track in Warburton Bike Park",
+    "author": "Garionh",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0",
+    "source_url": "https://commons.wikimedia.org/wiki/File:%22Whatsup%22_MTB_track_in_Warburton_Bike_Park.jpg",
+    "width": 1280,
+    "height": 964
+  },
+  "jump-forest": {
+    "src": "/images/races/jump-forest.jpg",
+    "alt": "Rider launching over a log jump in a pine forest",
+    "title": "Airstyle",
+    "author": "Arthur Wainwright",
+    "license": "Public domain",
+    "license_url": null,
+    "source_url": "https://commons.wikimedia.org/wiki/File:Airstyle.jpg",
+    "width": 1280,
+    "height": 960
+  },
+  "berm-aerial": {
+    "src": "/images/races/berm-aerial.jpg",
+    "alt": "Aerial view of a rider carving a big dirt berm",
+    "title": "Radfahrer Winterberg",
+    "author": "H005",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Radfahrer_Winterberg.jpg",
+    "width": 1280,
+    "height": 850
+  },
+  "dh-speed": {
+    "src": "/images/races/dh-speed.jpg",
+    "alt": "Black and white motion blur of a downhill racer at speed",
+    "title": "Mountain biker (Unsplash)",
+    "author": "Jani Brumat deadframe",
+    "license": "CC0",
+    "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Mountain_biker_(Unsplash).jpg",
+    "width": 1280,
+    "height": 859
+  },
+  "dh-forest": {
+    "src": "/images/races/dh-forest.jpg",
+    "alt": "Downhill rider dropping into a rooty forest track",
+    "title": "MTB-Downhill-Piste",
+    "author": "Hungerburg",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0",
+    "source_url": "https://commons.wikimedia.org/wiki/File:MTB-Downhill-Piste.jpg",
+    "width": 1280,
+    "height": 853
+  },
+  "enduro-pov": {
+    "src": "/images/races/enduro-pov.jpg",
+    "alt": "Handlebar view of a fast forest descent",
+    "title": "Bicycle Forest Cannock (Unsplash)",
+    "author": "William Hook williamtm",
+    "license": "CC0",
+    "license_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Bicycle_Forest_Cannock_(Unsplash).jpg",
+    "width": 1280,
+    "height": 960
+  },
+  "alpine-ridge": {
+    "src": "/images/races/alpine-ridge.jpg",
+    "alt": "Rider on an alpine ridge trail under a big peak",
+    "title": "Mountain Biking In Lenzerheide, Switzerland - 29591826245",
+    "author": "TRAILSOURCE.COM",
+    "license": "CC BY 2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Mountain_Biking_In_Lenzerheide,_Switzerland_-_29591826245.jpg",
+    "width": 1280,
+    "height": 724
+  },
+  "gravel-basin": {
+    "src": "/images/races/gravel-basin.jpg",
+    "alt": "Lone rider on a wide gravel road past a single tree",
+    "title": "Bikepacking through Great Divide Basin, Wyoming, USA",
+    "author": "Mats Skölving",
+    "license": "CC BY 2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Bikepacking_through_Great_Divide_Basin,_Wyoming,_USA.jpg",
+    "width": 1280,
+    "height": 855
+  },
+  "fatbike-snow": {
+    "src": "/images/races/fatbike-snow.jpg",
+    "alt": "Fat bike racer on a groomed snowy trail between pines",
+    "title": "Janske Lazne 2022 P106 Cerna hora snow cycling",
+    "author": "Fallaner",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Janske_Lazne_2022_P106_Cerna_hora_snow_cycling.jpg",
+    "width": 1280,
+    "height": 960
+  },
+  "fatbike-glacier": {
+    "src": "/images/races/fatbike-glacier.jpg",
+    "alt": "Fat bike rider dwarfed by blue glacier ice and mountains",
+    "title": "Biking at Knik Glacier. Chugach Mountains, Alaska (33321928140)",
+    "author": "Paxson Woelber",
+    "license": "CC BY 2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Biking_at_Knik_Glacier._Chugach_Mountains,_Alaska_(33321928140).jpg",
+    "width": 1280,
+    "height": 853
+  }
+}

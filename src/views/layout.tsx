@@ -66,6 +66,27 @@ table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--line); }
 th { color: var(--muted); font-weight: 600; }
 footer.site { border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
+/* Photos: elements take a photo through the --img custom property and fall back to a discipline gradient. */
+.card { padding-top: 0; overflow: hidden; }
+.card-media { display: block; aspect-ratio: 16 / 9; margin: 0 -1.1rem .5rem; background: var(--img, none) center / cover no-repeat, var(--grad, linear-gradient(135deg, #2a2f3a, #181b22)); }
+.d-road { --grad: linear-gradient(135deg, #1d3557, #0f1115); }
+.d-gravel { --grad: linear-gradient(135deg, #6b5226, #1a1408); }
+.d-xc, .d-enduro, .d-downhill { --grad: linear-gradient(135deg, #24543a, #0c1a12); }
+.d-cyclocross { --grad: linear-gradient(135deg, #5a2a4b, #160a12); }
+.d-fatbike { --grad: linear-gradient(135deg, #2b5560, #0b1619); }
+.tagline { margin: 0; color: var(--text); opacity: .85; font-size: .95rem; }
+.hero, .race-hero { position: relative; border-radius: 16px; overflow: hidden; padding: 4rem 2rem 2.5rem; margin-bottom: 1.5rem;
+  background: linear-gradient(180deg, rgba(15,17,21,.15) 0%, rgba(15,17,21,.85) 100%), var(--img, none) center / cover no-repeat, var(--grad, linear-gradient(135deg, #2a2f3a, #181b22)); }
+.hero .muted, .race-hero .muted { color: #d4d9e2; }
+.race-hero { padding-top: 9rem; }
+.race-hero h1 { font-size: 2.4rem; text-shadow: 0 2px 12px rgba(0,0,0,.5); }
+.race-hero .tagline { font-size: 1.1rem; margin-bottom: .5rem; }
+.photo-credit { position: absolute; right: .75rem; bottom: .5rem; font-size: .7rem; color: rgba(255,255,255,.75); text-decoration: none; }
+.photo-credit:hover { color: #fff; text-decoration: underline; }
+ul.list { padding-left: 1.2rem; margin: 0; } ul.list li { margin: .2rem 0; }
+table.schedule th { color: var(--muted); font-weight: 600; white-space: nowrap; width: 1%; padding-right: 1.5rem; }
+figure.credit { margin: 0; padding: 0; } figure.credit img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+figure.credit figcaption { padding: .75rem 1rem 1rem; font-size: .85rem; }
 `;
 
 export function Layout(props: { title?: string; siteName: string; user?: SessionUser | null; path?: string; children: Child }) {
@@ -110,7 +131,10 @@ export function Layout(props: { title?: string; siteName: string; user?: Session
         </header>
         <main class="wrap">{props.children}</main>
         <footer class="site">
-          <div class="wrap">© {new Date().getUTCFullYear()} {props.siteName}. Ride hard, shred harder.</div>
+          <div class="wrap">
+            © {new Date().getUTCFullYear()} {props.siteName}. Ride hard, shred harder. All races are fictional demo events.{' '}
+            <a href="/photos">Photo credits</a>
+          </div>
         </footer>
       </body>
     </html>

@@ -1,5 +1,6 @@
 import { DISCIPLINES, type RaceSearch, type RaceWithCount, type Registration, type UserRegistration } from '../db';
-import { raceCategories, type FieldErrors } from '../validation';
+import { HOME_HERO_PHOTO, PHOTOS, getPhoto, photoStyle, type Photo } from '../photos';
+import { lines, pairs, raceCategories, type FieldErrors } from '../validation';
 
 export function formatDate(iso: string): string {
   const d = new Date(`${iso}T12:00:00Z`);
@@ -8,6 +9,22 @@ export function formatDate(iso: string): string {
 
 export function formatMoney(cents: number): string {
   return cents === 0 ? 'Free' : `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
+}
+
+/** "07:30" -> "7:30 AM" */
+export function formatTime(hhmm: string | null): string | null {
+  const m = hhmm?.match(/^(\d{2}):(\d{2})$/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+function PhotoCredit({ photo }: { photo: Photo }) {
+  return (
+    <a class="photo-credit" href="/photos">
+      Photo: {photo.author} · {photo.license}
+    </a>
+  );
 }
 
 export function registrationStatus(race: RaceWithCount, today: string): { open: boolean; label: string } {
@@ -69,6 +86,13 @@ export function RaceCard({ race, today }: { race: RaceWithCount; today: string }
   const status = registrationStatus(race, today);
   return (
     <article class="card">
+      <a
+        class={`card-media d-${race.discipline}`}
+        href={`/races/${race.slug}`}
+        style={photoStyle(getPhoto(race.hero_image))}
+        aria-label={race.name}
+        tabindex={-1}
+      ></a>
       <div>
         <DisciplinePill d={race.discipline} />
         <span class="muted">{formatDate(race.start_date)}</span>
@@ -80,6 +104,7 @@ export function RaceCard({ race, today }: { race: RaceWithCount; today: string }
         {race.city}, {race.region}
         {race.distance_km != null ? ` · ${race.distance_km} km` : ''}
       </div>
+      {race.tagline ? <p class="tagline">{race.tagline}</p> : null}
       <div>
         <span class={status.open ? 'status-open' : 'status-closed'}>{status.label}</span>
         <span class="muted"> · {formatMoney(race.entry_fee_cents)}</span>
@@ -91,11 +116,12 @@ export function RaceCard({ race, today }: { race: RaceWithCount; today: string }
 export function HomePage(props: { races: RaceWithCount[]; regions: string[]; today: string }) {
   return (
     <>
-      <section class="hero">
+      <section class="hero" style={photoStyle(getPhoto(HOME_HERO_PHOTO))}>
         <h1>
           Find your next race. <em>Go shred it.</em>
         </h1>
         <p class="muted">Road, gravel, mountain, cross and fat bike races, with registration in about a minute.</p>
+        {getPhoto(HOME_HERO_PHOTO) ? <PhotoCredit photo={getPhoto(HOME_HERO_PHOTO)!} /> : null}
       </section>
       <SearchForm search={{}} regions={props.regions} />
       <h2>Coming up</h2>
@@ -148,18 +174,30 @@ export function RaceDetailPage(props: {
   const errors = props.form?.errors ?? {};
   const values = props.form?.values ?? {};
   const err = (k: string) => (errors[k] ? <div class="err">{errors[k]}</div> : null);
+  const photo = getPhoto(race.hero_image);
+  const startTime = formatTime(race.start_time);
+  const schedule = pairs(race.schedule);
+  const fees = pairs(race.fee_tiers);
+  const course = lines(race.course);
+  const included = lines(race.included);
 
   return (
     <>
       <p>
         <a href="/races">← All races</a>
       </p>
-      <DisciplinePill d={race.discipline} />
-      <h1>{race.name}</h1>
-      <p class="muted">
-        {formatDate(race.start_date)} · {race.city}, {race.region}, {race.country}
-        {race.organizer ? ` · Hosted by ${race.organizer}` : ''}
-      </p>
+      <section class={`race-hero d-${race.discipline}`} style={photoStyle(photo)}>
+        <DisciplinePill d={race.discipline} />
+        <h1>{race.name}</h1>
+        {race.tagline ? <p class="tagline">{race.tagline}</p> : null}
+        <p class="muted">
+          {formatDate(race.start_date)}
+          {startTime ? ` · ${startTime}` : ''} · {race.venue ? `${race.venue}, ` : ''}
+          {race.city}, {race.region}, {race.country}
+          {race.organizer ? ` · Hosted by ${race.organizer}` : ''}
+        </p>
+        {photo ? <PhotoCredit photo={photo} /> : null}
+      </section>
 
       <div class="facts">
         <div>
@@ -196,6 +234,56 @@ export function RaceDetailPage(props: {
               <span class="pill">{c}</span>
             ))}
           </p>
+          {course.length ? (
+            <>
+              <h2>Course</h2>
+              <ul class="list">
+                {course.map((c) => (
+                  <li>{c}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {schedule.length ? (
+            <>
+              <h2>Schedule</h2>
+              <table class="schedule">
+                <tbody>
+                  {schedule.map(([when, what]) => (
+                    <tr>
+                      <th scope="row">{when}</th>
+                      <td>{what}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          ) : null}
+          {fees.length ? (
+            <>
+              <h2>Entry fees</h2>
+              <table class="schedule">
+                <tbody>
+                  {fees.map(([tier, price]) => (
+                    <tr>
+                      <th scope="row">{tier}</th>
+                      <td>{price}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          ) : null}
+          {included.length ? (
+            <>
+              <h2>What's included</h2>
+              <ul class="list">
+                {included.map((c) => (
+                  <li>{c}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
           {race.website ? (
             <p>
               <a href={race.website} rel="noopener nofollow" target="_blank">
@@ -421,6 +509,43 @@ export function NotFoundPage() {
       <p>
         <a href="/races">Find a race →</a>
       </p>
+    </section>
+  );
+}
+
+export function PhotoCreditsPage() {
+  return (
+    <section>
+      <h1>Photo credits</h1>
+      <p class="muted">
+        Race photos come from Wikimedia Commons under free licenses. They show real riders and places but are used
+        only as illustrations: the races on this site are fictional demo events.
+      </p>
+      <div class="grid">
+        {Object.entries(PHOTOS).map(([key, p]) => (
+          <figure class="card credit" id={key}>
+            <img src={p.src} alt={p.alt} loading="lazy" width={p.width} height={p.height} />
+            <figcaption>
+              <b>{p.title}</b>
+              <br />
+              by {p.author} ·{' '}
+              {p.license_url ? (
+                <a href={p.license_url} rel="noopener license" target="_blank">
+                  {p.license}
+                </a>
+              ) : (
+                p.license
+              )}{' '}
+              ·{' '}
+              <a href={p.source_url} rel="noopener" target="_blank">
+                Source
+              </a>
+              <br />
+              <span class="muted">Resized for the web.</span>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
     </section>
   );
 }

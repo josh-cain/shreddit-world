@@ -31,6 +31,7 @@ import {
   type SessionUser,
 } from './auth';
 import { parseRace, parseRegistration, parseSearch } from './validation';
+import { getPhoto } from './photos';
 import { Layout } from './views/layout';
 import {
   ConfirmationPage,
@@ -39,6 +40,7 @@ import {
   LookupPage,
   MyRegistrationsPage,
   NotFoundPage,
+  PhotoCreditsPage,
   RaceDetailPage,
   RaceListPage,
   registrationStatus,
@@ -224,7 +226,13 @@ app.post('/logout', (c) => {
 function publicRace(r: RaceWithCount) {
   const { id: _id, created_at: _created, registered, ...rest } = r;
   const status = registrationStatus(r, today());
-  return { ...rest, spots_left: Math.max(r.capacity - registered, 0), registration_open: status.open };
+  const photo = getPhoto(r.hero_image);
+  return {
+    ...rest,
+    spots_left: Math.max(r.capacity - registered, 0),
+    registration_open: status.open,
+    photo: photo && { url: photo.src, alt: photo.alt, author: photo.author, license: photo.license, source_url: photo.source_url },
+  };
 }
 
 app.get('/api/races', async (c) => {
@@ -237,6 +245,8 @@ app.get('/api/races/:slug', async (c) => {
   if (!race) return c.json({ error: 'not_found' }, 404);
   return c.json({ race: publicRace(race) });
 });
+
+app.get('/photos', (c) => page(c, 'Photo credits', <PhotoCreditsPage />));
 
 app.get('/healthz', (c) => c.text('ok'));
 

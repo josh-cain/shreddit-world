@@ -1,5 +1,12 @@
 node_modules/
-.wrangler/
-.dev.vars
 dist/
 *.log
+
+# cf CLI: local D1 state, build output, generated types
+.cloudflare/
+
+# Secrets (.dev.vars for local dev, .env.production for npm run deploy:secrets)
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example

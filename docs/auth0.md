@@ -49,7 +49,7 @@ Optional: if you want only verified emails to register, require email
 verification in your Auth0 database connection or with a Post-Login Action.
 The app stores `email_verified` on the rider but doesn't block on it.
 
-## 2. Local development (`wrangler dev`, http://localhost:8787)
+## 2. Local development (`npm run dev`, http://localhost:8787)
 
 In PowerShell 7, from the repo root:
 
@@ -77,31 +77,34 @@ domain, put that host here instead.
 
 ## 3. Production (Cloudflare)
 
-Set the four secrets on the Worker. Each command prompts for the value (paste it
-and press Enter):
+Secrets go in a git-ignored `.env.production` file next to
+`cloudflare.config.ts`, and `npm run deploy:secrets` uploads them with the
+deploy (`cf deploy --secrets-file .env.production`). In PowerShell 7:
 
 ```powershell
-npx wrangler secret put AUTH0_DOMAIN
-npx wrangler secret put AUTH0_CLIENT_ID
-npx wrangler secret put AUTH0_CLIENT_SECRET
-npx wrangler secret put SESSION_SECRET
+# Use a different SESSION_SECRET than your local one.
+$session = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+@"
+ADMIN_PASSWORD=<a strong organizer password>
+AUTH0_DOMAIN=your-tenant.us.auth0.com
+AUTH0_CLIENT_ID=abc123...
+AUTH0_CLIENT_SECRET=xyz789...
+SESSION_SECRET=$session
+"@ | Set-Content -Encoding utf8NoBOM .env.production
+notepad .env.production                 # fill in the real values
 ```
 
-Or non-interactively by piping the value in:
-
-```powershell
-$secret = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-$secret | npx wrangler secret put SESSION_SECRET
-```
-
-Use a different `SESSION_SECRET` than your local one. Changing it later logs
+Every key in the file is uploaded as a secret, so keep only these five in it.
+Secrets that aren't in the file stay as they were on the Worker, and a plain
+`npm run deploy` leaves all of them alone. Changing `SESSION_SECRET` later logs
 everyone out.
 
-Then apply the migration and deploy:
+Then log in (once), apply the migration and deploy with the secrets:
 
 ```powershell
+npx cf auth login
 npm run db:migrate:remote
-npm run deploy
+npm run deploy:secrets
 ```
 
 ## Notes

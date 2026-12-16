@@ -5,8 +5,10 @@ state, date and keyword, then register in about a minute. Organizers get a
 password-protected dashboard to add races, see riders and export a CSV.
 
 **Stack:** TypeScript, [Hono](https://hono.dev) (server-rendered JSX, no client
-build step), [Cloudflare Workers](https://developers.cloudflare.com/workers/)
-and [D1](https://developers.cloudflare.com/d1/) (SQLite). Fits in Cloudflare's
+JavaScript), [Cloudflare Workers](https://developers.cloudflare.com/workers/)
+and [D1](https://developers.cloudflare.com/d1/) (SQLite), managed with
+Cloudflare's [`cf` CLI](https://developers.cloudflare.com/cf/) (config in
+`cloudflare.config.ts`; `cf` builds and runs the Worker with Vite). Fits in Cloudflare's
 free tier: Workers Free allows 100k requests/day, and D1 Free includes 5 GB of
 storage with generous daily read/write allowances.
 
@@ -29,51 +31,80 @@ Payments (e.g. Stripe Checkout) and confirmation emails are natural next steps.
 
 ## Local development
 
-Requires Node 22+.
+Requires Node 22+. Commands below are for PowerShell 7; they work the same in
+bash, except use `cp` for `Copy-Item`.
 
-```sh
+```powershell
 npm install
-cp .dev.vars.example .dev.vars     # ADMIN_PASSWORD + Auth0 settings (see docs/auth0.md)
-npm run db:migrate:local           # create tables in the local D1 database
-npm run db:seed:local              # load 10 demo races
-npm run dev                        # http://localhost:8787
+Copy-Item .dev.vars.example .dev.vars   # ADMIN_PASSWORD + Auth0 settings (see docs/auth0.md)
+npm run db:migrate:local                # create tables in the local D1 database
+npm run db:seed:local                   # load the demo races
+npm run dev                             # cf dev, http://localhost:8787
 ```
+
+Local data lives in `.cloudflare/state` (git-ignored); delete that folder to
+start over. You don't need a Cloudflare account or the real database ID for
+local work.
 
 Organizer dashboard: <http://localhost:8787/admin> (user `admin`, password from `.dev.vars`).
 
-```sh
+```powershell
 npm run typecheck
 npm test        # Vitest running inside the Workers runtime against a real local D1
 ```
 
 ## First deploy to Cloudflare
 
-1. Create a free Cloudflare account, then log in from the CLI: `npx wrangler login`
-2. Create the database: `npx wrangler d1 create shreddit-world`
-   and paste the printed `database_id` into `wrangler.jsonc`.
+1. Create a free Cloudflare account, then log in from the CLI: `npx cf auth login`
+2. Create the database: `npx cf d1 create --name shreddit-world`
+   and paste the printed `id` into `D1_DATABASE_ID` in `cloudflare.config.ts`.
 3. Create tables and (optionally) demo data:
    `npm run db:migrate:remote` and `npm run db:seed:remote`
-4. Set the organizer password: `npx wrangler secret put ADMIN_PASSWORD`
-   and the Auth0 secrets ([docs/auth0.md](docs/auth0.md)).
-5. Deploy: `npm run deploy`. The app is live at
+4. Put the production secrets in a git-ignored `.env.production` file
+   (`ADMIN_PASSWORD` for the organizer dashboard, plus the Auth0 values from
+   [docs/auth0.md](docs/auth0.md)).
+5. Deploy with the secrets: `npm run deploy:secrets`. The app is live at
    `https://shreddit-world.<your-subdomain>.workers.dev`.
+
+After that, `npm run deploy` ships code changes and keeps the secrets already
+on the Worker. Run `npm run deploy:secrets` again whenever you change one.
+`npx cf deploy --dry-run` builds and shows the bindings without uploading.
+
+### npm scripts
+
+| Script | Runs |
+| --- | --- |
+| `dev` | `cf dev` (Vite + workerd, local D1) on port 8787 |
+| `build` | `cf build` into `.cloudflare/output` |
+| `deploy` / `deploy:secrets` | `cf deploy` (the second also uploads `.env.production`) |
+| `db:migrate:local` / `:remote` | `cf d1 migrations apply <id> --dir migrations` |
+| `db:seed:local` / `:remote` | every `seeds/*.sql` file, through `cf d1 raw` |
+| `cf-typegen` | `cf workers types` |
+| `typecheck`, `test` | `tsc --noEmit`, Vitest |
+
+`cf d1` commands need the database ID rather than its name, and `cf` has no
+"run this SQL file" command, so the `db:*` scripts go through
+`scripts/d1.mjs`, which reads `D1_DATABASE_ID` from `cloudflare.config.ts`.
 
 ## Custom domain (shreddit.world on Squarespace)
 
 See [docs/custom-domain.md](docs/custom-domain.md). Short version: add the
 domain to Cloudflare (Free plan), switch the nameservers at Squarespace to the
-two Cloudflare gives you, then uncomment `routes` in `wrangler.jsonc` and deploy.
+two Cloudflare gives you, then uncomment `domains` in `cloudflare.config.ts` and deploy.
 
 ## Project layout
 
 ```
+cloudflare.config.ts Worker config for cf: bindings, secrets, D1 database ID, domains
+vite.config.mts      dev server / build settings (cf runs Vite)
+scripts/d1.mjs       D1 migrate/seed helper behind the db:* npm scripts
 src/index.tsx        routes (pages, login, JSON API, admin)
 src/auth.ts          Auth0 login (OIDC code flow + PKCE) and the signed session cookie
 src/db.ts            D1 queries and types
 src/validation.ts    form/query parsing and validation
 src/views/           JSX pages and layout (CSS lives in layout.tsx)
-migrations/          D1 schema migrations (wrangler d1 migrations ...)
-seeds/races.sql      demo races (fictional)
+migrations/          D1 schema migrations (npm run db:migrate:local / :remote)
+seeds/*.sql          demo data (fictional), re-runnable; applied in file-name order
 test/                Vitest tests (run in workerd via @cloudflare/vitest-plugin)
 ```
 
@@ -82,5 +113,7 @@ Adding a schema change: create the next `migrations/NNNN_<name>.sql`, then run
 
 ## Notes
 
+- Wrangler is no longer a dependency: `cf` replaces it for dev, build, deploy,
+  D1 and secrets, and the Vitest plugin reads `cloudflare.config.ts` directly.
 - `.npmrc` sets `legacy-peer-deps=true`: npm 10 crashes resolving Vitest 4's
   optional peer dependencies without it.

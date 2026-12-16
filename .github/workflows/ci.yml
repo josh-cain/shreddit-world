@@ -10,6 +10,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      # cf CLI: no telemetry; CI=true (set by Actions) keeps it non-interactive.
+      CF_SEND_TELEMETRY: "false"
     steps:
       # This repository uses SHA-256 object IDs, which actions/checkout@v4
       # can't fetch (it creates a SHA-1 repo first). Check out manually.
@@ -29,3 +32,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # Build with cf and validate the deploy without uploading (no credentials
+      # needed). Real deploys stay manual: npm run deploy.
+      - run: npx cf deploy --dry-run

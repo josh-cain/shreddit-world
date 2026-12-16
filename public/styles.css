@@ -185,7 +185,7 @@
   footer.site a { color: var(--muted); text-decoration: none; }
   footer.site a.brand { color: var(--text); }
   footer.site a:hover { color: var(--text); }
-  footer.site .tagline { font: italic 800 1.6rem/1.05 var(--font-display); text-transform: uppercase; color: var(--text); margin: .75rem 0 .5rem; }
+  footer.site .motto { font: italic 800 1.6rem/1.05 var(--font-display); text-transform: uppercase; color: var(--text); margin: .75rem 0 .5rem; }
   footer.site .legal { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 1.25rem; font-size: .8rem; }
   @media (max-width: 720px) { footer.site .wrap { grid-template-columns: 1fr 1fr; } footer.site .about { grid-column: 1 / -1; } }
 }
@@ -474,4 +474,32 @@
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .mt-0 { margin-top: 0; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
+}
+
+/* ---------- race details and photo credits (race data / photos) ---------- */
+@layer pages {
+  .tagline { color: var(--text-2); font-size: .95rem; line-height: 1.45; }
+  .race-hero .tagline { font-size: clamp(1.05rem, 1rem + .4vw, 1.3rem); color: var(--text); max-width: 60ch; text-shadow: 0 1px 12px rgb(0 0 0 / .6); }
+  ul.list { margin: 0; padding: 0; list-style: none; display: grid; gap: .55rem; color: var(--text-2); }
+  ul.list li { position: relative; padding-left: 1.4rem; }
+  ul.list li::before { content: ''; position: absolute; left: 0; top: .6em; width: .55rem; height: .55rem; border-radius: 2px; background: var(--accent); rotate: 45deg; }
+  ul.check-list li::before { content: '✓'; width: auto; height: auto; background: none; rotate: none; top: 0; color: var(--lime); font-weight: 800; }
+  table.schedule th { width: 1%; white-space: nowrap; padding-right: 2rem; font-size: .8rem; color: var(--text-2); background: transparent; }
+  table.schedule td.price { font-size: 1.15rem; }
+  figure.credit img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+  figure.credit figcaption { padding: 1rem 1.2rem 1.2rem; font-size: .85rem; color: var(--text-2); line-height: 1.5; }
+  figure.credit:hover { transform: none; }
+}
+@layer pages {
+  /* With a real photo: darken the text side and the bottom edge so headlines stay readable. */
+  .hero[style*='--img'], .race-hero[style*='--img'] {
+    background-image:
+      linear-gradient(90deg, rgb(10 12 15 / .88), rgb(10 12 15 / .45) 55%, rgb(10 12 15 / .1)),
+      linear-gradient(180deg, rgb(10 12 15 / .2), transparent 35%, rgb(10 12 15 / .95)),
+      var(--img);
+    background-size: cover;
+    background-position: center;
+  }
+  /* Credits sit top-right: the search bar and stat strip overlap the bottom edge. */
+  .hero .photo-credit, .race-hero .photo-credit { top: 1rem; bottom: auto; right: 1rem; }
 }

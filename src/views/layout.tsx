@@ -2,7 +2,7 @@ import type { Child } from 'hono/jsx';
 import type { SessionUser } from '../auth';
 
 /** Bump when public/styles.css changes so browsers fetch the new file. */
-const CSS_VERSION = '2';
+const CSS_VERSION = '3';
 
 /** The Shreddit World mark: a mountain ridge riding on a wheel. */
 function Logo() {
@@ -85,7 +85,7 @@ export function Layout(props: { title?: string; siteName: string; user?: Session
                   Shreddit<i>.</i>World
                 </span>
               </a>
-              <p class="tagline">Ride hard. Shred harder.</p>
+              <p class="motto">Ride hard. Shred harder.</p>
               <p>Find bike races near you and register in about a minute.</p>
             </div>
             <div>
@@ -95,6 +95,7 @@ export function Layout(props: { title?: string; siteName: string; user?: Session
                 <li><a href="/races?discipline=xc">Mountain bike</a></li>
                 <li><a href="/races?discipline=gravel">Gravel</a></li>
                 <li><a href="/registrations/lookup">Find my registration</a></li>
+                <li><a href="/photos">Photo credits</a></li>
               </ul>
             </div>
             <div>
@@ -106,7 +107,7 @@ export function Layout(props: { title?: string; siteName: string; user?: Session
               </ul>
             </div>
             <div class="legal">
-              © {new Date().getUTCFullYear()} {props.siteName}. Racing bikes is gloriously dangerous. Wear a helmet.
+              © {new Date().getUTCFullYear()} {props.siteName}. All races are fictional demo events. Racing bikes is gloriously dangerous. Wear a helmet.
             </div>
           </div>
         </footer>

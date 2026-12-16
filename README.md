@@ -23,7 +23,9 @@ storage with generous daily read/write allowances.
 - `/registrations/:code` confirmation page (owner only); `/registrations/lookup` (code + email) still finds
   registrations made before login was required
 - `/admin` (HTTP Basic auth, user `admin`): race list with counts, add a race, rider list, CSV export
-- `/api/races` and `/api/races/:slug`: public JSON (same filters as the search page)
+- `/api/races` and `/api/races/:slug`: public JSON (same filters as the search page), including each race's photo and credit
+- Race pages with a hero photo, tagline, venue and start time, course notes, day-of schedule, fee tiers and what's included
+- `/photos`: credits for every race photo (author, license, source)
 - CSRF protection on form posts and standard security headers
 
 Entry fees are shown but not collected online yet (riders pay at packet pickup).
@@ -37,13 +39,16 @@ bash, except use `cp` for `Copy-Item`.
 ```powershell
 npm install
 Copy-Item .dev.vars.example .dev.vars   # ADMIN_PASSWORD + Auth0 settings (see docs/auth0.md)
-npm run db:migrate:local                # create tables in the local D1 database
-npm run db:seed:local                   # load the demo races
+npm run db:setup:local                  # create tables, then load 17 demo races and ~2,600 demo riders
 npm run dev                             # cf dev, http://localhost:8787
 ```
 
-Local data lives in `.cloudflare/state` (git-ignored); delete that folder to
-start over. You don't need a Cloudflare account or the real database ID for
+`db:setup:local` is just `db:migrate:local` followed by `db:seed:local`; you
+can run either on its own. Both are safe to run again: migrations only apply
+once, and the seed updates the demo races in place and skips riders it has
+already added. Local data lives in `.cloudflare/state` (git-ignored); to start
+over, run `Remove-Item -Recurse -Force .cloudflare\state` and then
+`npm run db:setup:local` again. You don't need a Cloudflare account or the real database ID for
 local work.
 
 Organizer dashboard: <http://localhost:8787/admin> (user `admin`, password from `.dev.vars`).
@@ -52,6 +57,29 @@ Organizer dashboard: <http://localhost:8787/admin> (user `admin`, password from 
 npm run typecheck
 npm test        # Vitest running inside the Workers runtime against a real local D1
 ```
+
+## Demo data and photos
+
+All races, organizers and riders are made up (rider emails use
+`example.com`), though they're set in real towns. The seed fills most races
+partway so the site shows realistic "spots left" counts, sells out Summit Smash
+Enduro, and leaves Timberline Enduro with 6 spots.
+
+- **Change the demo races** in `scripts/build-seed.mjs`, then run
+  `npm run db:build-seed` to regenerate `seeds/races.sql` and
+  `npm run db:seed:local` (or `:remote`) to load it. Don't edit the `.sql`
+  file by hand. Seed text can't contain `;` or `"`, because `scripts/d1.mjs`
+  splits statements on `;`.
+- **Photos** are freely licensed images from
+  [Wikimedia Commons](https://commons.wikimedia.org), served as static files from
+  `public/images/races/` (1280 px wide). Their author, license and source are in
+  `src/photo-credits.json` and shown on each race page and at `/photos`.
+  CC BY and CC BY-SA licenses require that credit, so keep it visible.
+- **Add a photo:** add its Commons `File:` title, a short key and alt text to
+  `scripts/photos.json`, run `npm run photos:fetch` (downloads only new photos
+  and refuses licenses that aren't free to reuse), and commit the image plus
+  `src/photo-credits.json`. Then use the key as a race's `hero_image`, or pick
+  it from the Photo menu when adding a race in `/admin`.
 
 ## First deploy to Cloudflare
 
@@ -79,6 +107,9 @@ on the Worker. Run `npm run deploy:secrets` again whenever you change one.
 | `deploy` / `deploy:secrets` | `cf deploy` (the second also uploads `.env.production`) |
 | `db:migrate:local` / `:remote` | `cf d1 migrations apply <id> --dir migrations` |
 | `db:seed:local` / `:remote` | every `seeds/*.sql` file, through `cf d1 raw` |
+| `db:setup:local` | `db:migrate:local`, then `db:seed:local` |
+| `db:build-seed` | regenerate `seeds/races.sql` from `scripts/build-seed.mjs` |
+| `photos:fetch` | download photos listed in `scripts/photos.json` from Wikimedia Commons |
 | `cf-typegen` | `cf workers types` |
 | `typecheck`, `test` | `tsc --noEmit`, Vitest |
 
@@ -98,6 +129,10 @@ two Cloudflare gives you, then uncomment `domains` in `cloudflare.config.ts` and
 cloudflare.config.ts Worker config for cf: bindings, secrets, D1 database ID, domains
 vite.config.mts      dev server / build settings (cf runs Vite)
 scripts/d1.mjs       D1 migrate/seed helper behind the db:* npm scripts
+scripts/build-seed.mjs  demo race data; writes seeds/races.sql
+scripts/fetch-photos.mjs + photos.json  downloads race photos and their credits
+public/images/races/ race photos (static assets)
+src/photos.ts        photo lookup; credits in src/photo-credits.json
 src/index.tsx        routes (pages, login, JSON API, admin)
 src/auth.ts          Auth0 login (OIDC code flow + PKCE) and the signed session cookie
 src/db.ts            D1 queries and types

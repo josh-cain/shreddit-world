@@ -1,6 +1,7 @@
 import { DISCIPLINES, type RaceWithCount, type Registration } from '../db';
 import type { FieldErrors } from '../validation';
 import { formatDate, formatMoney } from './pages';
+import { PHOTOS } from '../photos';
 
 function Meter({ registered, capacity }: { registered: number; capacity: number }) {
   const pct = Math.min(100, Math.round((registered / Math.max(1, capacity)) * 100));
@@ -185,6 +186,15 @@ export function AdminNewRace(props: { errors?: FieldErrors; values?: Record<stri
       {e[name] ? <div class="err">{e[name]}</div> : null}
     </div>
   );
+  const textarea = (name: string, label: string) => (
+    <div class="field">
+      <label for={name}>{label}</label>
+      <textarea id={name} name={name}>
+        {v[name] ?? ''}
+      </textarea>
+      {e[name] ? <div class="err">{e[name]}</div> : null}
+    </div>
+  );
   return (
     <div style="max-width: 820px">
       <a class="back" href="/admin">
@@ -245,12 +255,31 @@ export function AdminNewRace(props: { errors?: FieldErrors; values?: Record<stri
             {field('organizer', 'Organizer')}
             {field('website', 'Website', { type: 'url', placeholder: 'https://' })}
           </div>
-          <div class="field">
-            <label for="description">Description</label>
-            <textarea id="description" name="description">
-              {v.description ?? ''}
-            </textarea>
+          {field('tagline', 'Tagline (one line for race cards)')}
+          <div class="row">
+            {field('venue', 'Venue')}
+            {field('start_time', 'Start time', { type: 'time' })}
           </div>
+          <div class="field">
+            <label for="hero_image">Photo</label>
+            <select id="hero_image" name="hero_image">
+              <option value="">None (color gradient)</option>
+              {Object.entries(PHOTOS).map(([key, p]) => (
+                <option value={key} selected={v.hero_image === key}>
+                  {key} · {p.alt}
+                </option>
+              ))}
+            </select>
+            {e.hero_image ? <div class="err">{e.hero_image}</div> : null}
+          </div>
+          {textarea('description', 'Description')}
+        </fieldset>
+        <fieldset>
+          <legend>Race-day info</legend>
+          {textarea('course', 'Course (one detail per line)')}
+          {textarea('schedule', 'Schedule (one per line, "when | what", e.g. Sat 7:00 AM | Packet pickup)')}
+          {textarea('fee_tiers', 'Fee tiers (one per line, "tier | price", e.g. Early bird | $85)')}
+          {textarea('included', "What's included (one per line)")}
         </fieldset>
         <div class="form-actions">
           <button type="submit">Create race</button>

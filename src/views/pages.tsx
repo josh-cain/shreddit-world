@@ -1,5 +1,6 @@
 import { DISCIPLINES, type RaceSearch, type RaceWithCount, type Registration, type UserRegistration } from '../db';
-import { raceCategories, type FieldErrors } from '../validation';
+import { HOME_HERO_PHOTO, PHOTOS, getPhoto, photoStyle, type Photo } from '../photos';
+import { lines, pairs, raceCategories, type FieldErrors } from '../validation';
 
 export function formatDate(iso: string): string {
   const d = new Date(`${iso}T12:00:00Z`);
@@ -8,6 +9,22 @@ export function formatDate(iso: string): string {
 
 export function formatMoney(cents: number): string {
   return cents === 0 ? 'Free' : `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
+}
+
+/** "07:30" -> "7:30 AM" */
+export function formatTime(hhmm: string | null): string | null {
+  const m = hhmm?.match(/^(\d{2}):(\d{2})$/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+function PhotoCredit({ photo }: { photo: Photo }) {
+  return (
+    <a class="photo-credit" href="/photos">
+      Photo: {photo.author} · {photo.license}
+    </a>
+  );
 }
 
 export function registrationStatus(race: RaceWithCount, today: string): { open: boolean; label: string } {
@@ -101,8 +118,8 @@ export function SearchForm({ search, regions }: { search: RaceSearch; regions: s
 export function RaceCard({ race, today }: { race: RaceWithCount; today: string }) {
   return (
     <article class="card">
-      {/* Photo slot: add style="--img:url(...)" to show a race photo; otherwise a discipline-tinted gradient. */}
-      <div class={`card-media d-${race.discipline}`}>
+      {/* Photo slot: --img shows the race photo; without one, a discipline-tinted gradient. */}
+      <div class={`card-media d-${race.discipline}`} style={photoStyle(getPhoto(race.hero_image))}>
         <DateBadge iso={race.start_date} />
         <DisciplinePill d={race.discipline} solid />
       </div>
@@ -110,6 +127,7 @@ export function RaceCard({ race, today }: { race: RaceWithCount; today: string }
         <h3>
           <a href={`/races/${race.slug}`}>{race.name}</a>
         </h3>
+        {race.tagline ? <p class="tagline">{race.tagline}</p> : null}
         <div class="meta">
           <span>
             <Icon name="pin" />
@@ -136,10 +154,11 @@ export function RaceCard({ race, today }: { race: RaceWithCount; today: string }
 }
 
 export function HomePage(props: { races: RaceWithCount[]; regions: string[]; today: string }) {
+  const heroPhoto = getPhoto(HOME_HERO_PHOTO);
   return (
     <>
-      <section class="hero bleed">
-        <div class="hero-stripe" aria-hidden="true"></div>
+      <section class="hero bleed" style={photoStyle(heroPhoto)}>
+        {heroPhoto ? null : <div class="hero-stripe" aria-hidden="true"></div>}
         <div class="hero-inner">
           <span class="eyebrow">Race season is on</span>
           <h1>
@@ -155,6 +174,7 @@ export function HomePage(props: { races: RaceWithCount[]; regions: string[]; tod
             </a>
           </div>
         </div>
+        {heroPhoto ? <PhotoCredit photo={heroPhoto} /> : null}
       </section>
       <SearchForm search={{}} regions={props.regions} />
       <nav class="disciplines" aria-label="Browse by discipline">
@@ -230,12 +250,17 @@ export function RaceDetailPage(props: {
   const errors = props.form?.errors ?? {};
   const values = props.form?.values ?? {};
   const err = (k: string) => (errors[k] ? <div class="err">{errors[k]}</div> : null);
+  const photo = getPhoto(race.hero_image);
+  const startTime = formatTime(race.start_time);
+  const schedule = pairs(race.schedule);
+  const fees = pairs(race.fee_tiers);
+  const course = lines(race.course);
+  const included = lines(race.included);
   const pct = Math.min(100, Math.round((race.registered / Math.max(1, race.capacity)) * 100));
 
   return (
     <>
-      {/* Photo slot: add style="--img:url(...)" for a race photo. */}
-      <section class={`race-hero bleed d-${race.discipline}`}>
+      <section class={`race-hero bleed d-${race.discipline}`} style={photoStyle(photo)}>
         <a class="back" href="/races">
           ← All races
         </a>
@@ -243,13 +268,16 @@ export function RaceDetailPage(props: {
           <DisciplinePill d={race.discipline} solid />
         </div>
         <h1>{race.name}</h1>
+        {race.tagline ? <p class="tagline">{race.tagline}</p> : null}
         <div class="meta">
           <span>
             <Icon name="calendar" />
             {formatDate(race.start_date)}
+            {startTime ? ` · ${startTime}` : ''}
           </span>
           <span>
             <Icon name="pin" />
+            {race.venue ? `${race.venue}, ` : ''}
             {race.city}, {race.region}, {race.country}
           </span>
           {race.organizer ? (
@@ -259,6 +287,7 @@ export function RaceDetailPage(props: {
             </span>
           ) : null}
         </div>
+        {photo ? <PhotoCredit photo={photo} /> : null}
       </section>
 
       <div class="stats">
@@ -302,6 +331,60 @@ export function RaceDetailPage(props: {
               <span class="pill cat">{c}</span>
             ))}
           </div>
+          {course.length ? (
+            <>
+              <h2>Course</h2>
+              <ul class="list">
+                {course.map((c) => (
+                  <li>{c}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {schedule.length ? (
+            <>
+              <h2>Schedule</h2>
+              <div class="table-wrap">
+                <table class="schedule">
+                  <tbody>
+                    {schedule.map(([when, what]) => (
+                      <tr>
+                        <th scope="row">{when}</th>
+                        <td>{what}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : null}
+          {fees.length ? (
+            <>
+              <h2>Entry fees</h2>
+              <div class="table-wrap">
+                <table class="schedule">
+                  <tbody>
+                    {fees.map(([tier, price]) => (
+                      <tr>
+                        <th scope="row">{tier}</th>
+                        <td class="price">{price}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : null}
+          {included.length ? (
+            <>
+              <h2>What's included</h2>
+              <ul class="list check-list">
+                {included.map((c) => (
+                  <li>{c}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
           {race.website ? (
             <p style="margin-top:2rem">
               <a class="btn secondary" href={race.website} rel="noopener nofollow" target="_blank">
@@ -577,6 +660,44 @@ export function NotFoundPage() {
           Find a race
         </a>
       </p>
+    </section>
+  );
+}
+
+export function PhotoCreditsPage() {
+  return (
+    <section>
+      <span class="eyebrow">Credits</span>
+      <h1>Photo credits</h1>
+      <p class="muted" style="max-width:65ch;margin-bottom:2rem">
+        Race photos come from Wikimedia Commons under free licenses. They show real riders and places but are used
+        only as illustrations: the races on this site are fictional demo events.
+      </p>
+      <div class="grid">
+        {Object.entries(PHOTOS).map(([key, p]) => (
+          <figure class="card credit" id={key}>
+            <img src={p.src} alt={p.alt} loading="lazy" width={p.width} height={p.height} />
+            <figcaption>
+              <b>{p.title}</b>
+              <br />
+              by {p.author} ·{' '}
+              {p.license_url ? (
+                <a href={p.license_url} rel="noopener license" target="_blank">
+                  {p.license}
+                </a>
+              ) : (
+                p.license
+              )}{' '}
+              ·{' '}
+              <a href={p.source_url} rel="noopener" target="_blank">
+                Source
+              </a>
+              <br />
+              <span class="muted">Resized for the web.</span>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
     </section>
   );
 }

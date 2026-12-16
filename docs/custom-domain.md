@@ -48,23 +48,20 @@ Squarespace's help for "use custom nameservers".
 
 Back in Cloudflare, click **Check nameservers**. Activation usually takes
 minutes, but can take up to 24 hours. Cloudflare emails you when the zone is
-**Active**. You can check from a terminal with:
+**Active**. You can check from PowerShell with:
 
-```sh
-dig +short NS shreddit.world
+```powershell
+Resolve-DnsName shreddit.world -Type NS
 ```
 
 ## 4. Attach the Worker to the domain
 
 Once the zone is Active, pick one:
 
-**From the repo (recommended).** In `wrangler.jsonc`, uncomment:
+**From the repo (recommended).** In `cloudflare.config.ts`, uncomment:
 
-```jsonc
-"routes": [
-  { "pattern": "shreddit.world", "custom_domain": true },
-  { "pattern": "www.shreddit.world", "custom_domain": true }
-],
+```ts
+domains: ["shreddit.world", "www.shreddit.world"],
 ```
 
 then run `npm run deploy`. Cloudflare creates the DNS records and TLS

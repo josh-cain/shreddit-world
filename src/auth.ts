@@ -62,7 +62,7 @@ function cookieOptions(c: Context, maxAge: number): CookieOptions {
   return {
     path: '/',
     httpOnly: true,
-    // `secure` on everything but plain-http localhost (wrangler dev).
+    // `secure` on everything but plain-http localhost (npm run dev).
     secure: new URL(c.req.url).protocol === 'https:',
     sameSite: 'Lax',
     maxAge,

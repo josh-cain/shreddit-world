@@ -15,6 +15,9 @@
     "db:migrate:remote": "node scripts/d1.mjs migrate --remote",
     "db:seed:local": "node scripts/d1.mjs seed --local",
     "db:seed:remote": "node scripts/d1.mjs seed --remote",
+    "db:setup:local": "npm run db:migrate:local && npm run db:seed:local",
+    "db:build-seed": "node scripts/build-seed.mjs",
+    "photos:fetch": "node scripts/fetch-photos.mjs",
     "cf-typegen": "cf workers types"
   },
   "dependencies": {

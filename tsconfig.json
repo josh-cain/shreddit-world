@@ -11,6 +11,7 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "isolatedModules": true,
+    "resolveJsonModule": true,
     "noEmit": true
   },
   "include": ["src", "test", "vitest.config.ts", "cloudflare.config.ts", "vite.config.mts"]

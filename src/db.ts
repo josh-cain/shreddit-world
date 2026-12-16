@@ -32,6 +32,20 @@ export interface Race {
   registration_closes: string;
   organizer: string;
   website: string | null;
+  /** One-line pitch shown on cards and the race page. */
+  tagline: string;
+  /** Photo key from src/photo-credits.json, or null for a plain gradient. */
+  hero_image: string | null;
+  venue: string;
+  /** Start time on race day, HH:MM local. */
+  start_time: string | null;
+  /** Multi-line fields: one item per line. */
+  course: string;
+  /** Lines of "when | what", e.g. "Sat 7:00 AM | Packet pickup". */
+  schedule: string;
+  /** Lines of "tier | price", e.g. "Early bird (through Mar 1) | $85". */
+  fee_tiers: string;
+  included: string;
   created_at: string;
 }
 
@@ -86,9 +100,9 @@ export async function searchRaces(db: D1Database, search: RaceSearch, today: str
   const params: unknown[] = [];
 
   if (search.q) {
-    where.push(`(r.name LIKE ? ESCAPE '\\' OR r.city LIKE ? ESCAPE '\\' OR r.organizer LIKE ? ESCAPE '\\' OR r.description LIKE ? ESCAPE '\\')`);
+    where.push(`(r.name LIKE ? ESCAPE '\\' OR r.city LIKE ? ESCAPE '\\' OR r.organizer LIKE ? ESCAPE '\\' OR r.description LIKE ? ESCAPE '\\' OR r.tagline LIKE ? ESCAPE '\\')`);
     const like = `%${search.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
-    params.push(like, like, like, like);
+    params.push(like, like, like, like, like);
   }
   if (search.discipline) {
     where.push('r.discipline = ?');
@@ -265,13 +279,16 @@ export async function createRace(db: D1Database, race: NewRace): Promise<{ ok: t
       .prepare(
         `INSERT INTO races
           (slug, name, discipline, start_date, city, region, country, distance_km, elevation_m, description,
-           categories, entry_fee_cents, capacity, registration_closes, organizer, website)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           categories, entry_fee_cents, capacity, registration_closes, organizer, website,
+           tagline, hero_image, venue, start_time, course, schedule, fee_tiers, included)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         race.slug, race.name, race.discipline, race.start_date, race.city, race.region, race.country,
         race.distance_km, race.elevation_m, race.description, race.categories, race.entry_fee_cents,
         race.capacity, race.registration_closes, race.organizer, race.website,
+        race.tagline, race.hero_image, race.venue, race.start_time, race.course, race.schedule, race.fee_tiers,
+        race.included,
       )
       .run();
     return { ok: true };

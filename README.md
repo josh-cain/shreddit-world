@@ -152,3 +152,13 @@ Adding a schema change: create the next `migrations/NNNN_<name>.sql`, then run
   D1 and secrets, and the Vitest plugin reads `cloudflare.config.ts` directly.
 - `.npmrc` sets `legacy-peer-deps=true`: npm 10 crashes resolving Vitest 4's
   optional peer dependencies without it.
+
+## Styling
+
+Plain, hand-written CSS in `public/styles.css` (no build step or framework),
+served as a static asset alongside self-hosted fonts in `public/fonts`
+(Inter and Barlow Condensed, SIL Open Font License). Bump `CSS_VERSION` in
+`src/views/layout.tsx` after changing the stylesheet so browsers fetch the new
+file. Race photos plug into `.hero`, `.race-hero` and `.card-media` through a
+`--img` custom property, e.g. `style="--img:url(/images/races/x.jpg)"`;
+without one they show a discipline-tinted gradient.

@@ -1,7 +1,5 @@
-ADMIN_PASSWORD=change-me
-
-# Rider login (Auth0). See docs/auth0.md. Without these, races are browsable
-# but registration shows "Rider login isn't set up yet".
+# Auth0 login for riders and organizers. See docs/auth0.md. Without these,
+# races are browsable but registration and /admin are unavailable.
 AUTH0_DOMAIN=your-tenant.us.auth0.com
 AUTH0_CLIENT_ID=
 AUTH0_CLIENT_SECRET=

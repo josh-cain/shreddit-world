@@ -1,5 +1,4 @@
 import { Hono, type Context } from 'hono';
-import { basicAuth } from 'hono/basic-auth';
 import { csrf } from 'hono/csrf';
 import { secureHeaders } from 'hono/secure-headers';
 import { HTTPException } from 'hono/http-exception';
@@ -22,6 +21,7 @@ import {
   beginLogin,
   endSession,
   finishLogin,
+  isAdmin,
   LoginError,
   logoutUrl,
   readSession,
@@ -38,6 +38,7 @@ import {
   HomePage,
   LoginErrorPage,
   LookupPage,
+  NotOrganizerPage,
   MyRegistrationsPage,
   NotFoundPage,
   PhotoCreditsPage,
@@ -50,7 +51,6 @@ import { AdminHome, AdminNewRace, AdminRace } from './views/admin';
 export interface Env extends AuthEnv {
   DB: D1Database;
   SITE_NAME: string;
-  ADMIN_PASSWORD?: string;
 }
 
 type AppEnv = { Bindings: Env; Variables: { user: SessionUser | null } };
@@ -206,7 +206,13 @@ app.get('/callback', async (c) => {
   try {
     const { profile, returnTo } = await finishLogin(c, cfg);
     const user = await upsertUser(c.env.DB, profile);
-    await startSession(c, cfg, { id: user.id, sub: user.auth0_sub, email: user.email, name: user.name });
+    await startSession(c, cfg, {
+      id: user.id,
+      sub: user.auth0_sub,
+      email: user.email,
+      name: user.name,
+      roles: profile.roles,
+    });
     return c.redirect(returnTo, 303);
   } catch (err) {
     if (err instanceof LoginError) return page(c, 'Login failed', <LoginErrorPage message={err.message} />, 400);
@@ -250,12 +256,18 @@ app.get('/photos', (c) => page(c, 'Photo credits', <PhotoCreditsPage />));
 
 app.get('/healthz', (c) => c.text('ok'));
 
-// ---------- Organizer admin (HTTP Basic auth, user "admin") ----------
+// ---------- Organizer admin (Auth0 login + the "admin" role) ----------
 
 const requireAdmin = async (c: Ctx, next: () => Promise<void>) => {
-  const password = c.env.ADMIN_PASSWORD;
-  if (!password) return c.text('Admin is disabled: set the ADMIN_PASSWORD secret.', 503);
-  return basicAuth({ username: 'admin', password, realm: 'Shreddit World organizers' })(c, next);
+  if (!authConfig(c.env)) return loginDisabled(c);
+  const user = c.get('user');
+  if (!user) {
+    // Send organizers to log in, then back to the dashboard page they asked for.
+    const returnTo = c.req.method === 'GET' ? new URL(c.req.url).pathname : '/admin';
+    return c.redirect(`/login?returnTo=${encodeURIComponent(returnTo)}`, 303);
+  }
+  if (!isAdmin(user)) return page(c, 'Organizers only', <NotOrganizerPage email={user.email} />, 403);
+  await next();
 };
 app.use('/admin', requireAdmin);
 app.use('/admin/*', requireAdmin);

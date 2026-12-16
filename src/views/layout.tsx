@@ -1,5 +1,5 @@
 import type { Child } from 'hono/jsx';
-import type { SessionUser } from '../auth';
+import { isAdmin, type SessionUser } from '../auth';
 
 /** Bump when public/styles.css changes so browsers fetch the new file. */
 const CSS_VERSION = '3';
@@ -55,9 +55,11 @@ export function Layout(props: { title?: string; siteName: string; user?: Session
                   My races
                 </a>
               ) : null}
-              <a href="/admin" aria-current={here('/admin')}>
-                Organizers
-              </a>
+              {isAdmin(props.user) ? (
+                <a href="/admin" aria-current={here('/admin')}>
+                  Organizers
+                </a>
+              ) : null}
               {props.user ? (
                 <>
                   <span class="who">{props.user.email ?? props.user.name ?? 'Signed in'}</span>

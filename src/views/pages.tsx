@@ -649,6 +649,26 @@ export function LoginErrorPage(props: { message: string }) {
   );
 }
 
+export function NotOrganizerPage(props: { email: string | null }) {
+  return (
+    <section class="panel" style="max-width: 560px">
+      <h1>Organizers only</h1>
+      <p>
+        {props.email ? `You're logged in as ${props.email}, but that account` : 'Your account'} doesn't have organizer
+        access yet.
+      </p>
+      <p class="muted">
+        Ask a Shreddit World admin to give your account the organizer role. Once they have, log out and log back in.
+      </p>
+      <p>
+        <a class="btn secondary" href="/races">
+          Back to races
+        </a>
+      </p>
+    </section>
+  );
+}
+
 export function NotFoundPage() {
   return (
     <section class="not-found">

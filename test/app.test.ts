@@ -34,11 +34,11 @@ const rider = (email: string) => ({
 });
 
 /** Creates a rider account and returns a Cookie header for a logged-in session. */
-async function loginAs(email: string | null, sub = `auth0|${email ?? 'noemail'}`) {
+async function loginAs(email: string | null, sub = `auth0|${email ?? 'noemail'}`, roles: string[] = []) {
   const user = await upsertUser(env.DB, {
     sub, email, email_verified: true, name: 'Ada Shred', given_name: 'Ada', family_name: 'Shred',
   });
-  const value = sessionCookieValue({ id: user.id, sub, email, name: user.name });
+  const value = sessionCookieValue({ id: user.id, sub, email, name: user.name, roles });
   const setCookie = await generateSignedCookie(SESSION_COOKIE, value, env.SESSION_SECRET!);
   return { cookie: setCookie.split(';')[0]!, user };
 }
@@ -193,7 +193,7 @@ describe('registration', () => {
     await addRace('dirt-2099');
     const { cookie } = await loginAs('a@x.co');
     const [name, rest] = cookie.split('=') as [string, string];
-    const forged = `${name}=${encodeURIComponent(sessionCookieValue({ id: 999, sub: 'x', email: 'x@x.co', name: null }))}.${rest.split('.').pop()}`;
+    const forged = `${name}=${encodeURIComponent(sessionCookieValue({ id: 999, sub: 'x', email: 'x@x.co', name: null, roles: ['admin'] }))}.${rest.split('.').pop()}`;
     const res = await fetchApp('/races/dirt-2099/register', form(rider(''), { cookie: forged }));
     expect(res.headers.get('location')).toMatch(/^\/login/);
   });
@@ -244,6 +244,7 @@ describe('Auth0 login', () => {
           iss: 'https://shreddit-test.us.auth0.com/', aud: 'test-client-id', exp: Math.floor(Date.now() / 1000) + 600,
           nonce: authorize.searchParams.get('nonce'), sub: 'auth0|rider1', email: 'Rider@Example.com', email_verified: true,
           name: 'Rider One', given_name: 'Rider', family_name: 'One',
+          'https://shreddit.world/roles': ['admin', 42],
         }),
       }),
     );
@@ -268,6 +269,8 @@ describe('Auth0 login', () => {
     const me = await fetchApp('/me/registrations', { headers: { cookie: session.split(';')[0]! } });
     expect(me.status).toBe(200);
     expect(await me.text()).toContain('rider@example.com');
+    // The roles claim from the post-login Action grants the organizer dashboard.
+    expect((await fetchApp('/admin', { headers: { cookie: session.split(';')[0]! } })).status).toBe(200);
   });
 
   it('rejects a callback with the wrong state or nonce', async () => {
@@ -313,16 +316,47 @@ describe('Auth0 login', () => {
   });
 });
 
-describe('organizer admin', () => {
-  const auth = { authorization: `Basic ${btoa('admin:test-admin')}` };
+/** Cookie header for a logged-in organizer (Auth0 "admin" role). */
+async function adminAuth() {
+  const { cookie } = await loginAs('organizer@x.co', 'auth0|organizer', ['admin']);
+  return { cookie };
+}
 
-  it('requires a password', async () => {
-    expect((await fetchApp('/admin')).status).toBe(401);
-    expect((await fetchApp('/admin', { headers: { authorization: `Basic ${btoa('admin:nope')}` } })).status).toBe(401);
-    expect((await fetchApp('/admin', { headers: auth })).status).toBe(200);
+describe('organizer admin', () => {
+  it('requires an Auth0 login with the admin role', async () => {
+    const anon = await fetchApp('/admin/races/new', { redirect: 'manual' });
+    expect(anon.status).toBe(303);
+    expect(anon.headers.get('location')).toBe(`/login?returnTo=${encodeURIComponent('/admin/races/new')}`);
+
+    const riderSession = await loginAs('rider@x.co');
+    const forbidden = await fetchApp('/admin', { headers: { cookie: riderSession.cookie } });
+    expect(forbidden.status).toBe(403);
+    expect(await forbidden.text()).toContain('Organizers only');
+    const csv = await fetchApp('/admin/races/x/registrations.csv', { headers: { cookie: riderSession.cookie } });
+    expect(csv.status).toBe(403);
+    const post = await fetchApp('/admin/races', form({ name: 'Nope' }, { cookie: riderSession.cookie }));
+    expect(post.status).toBe(403);
+
+    // The old Basic auth password no longer works.
+    const basic = await fetchApp('/admin', { headers: { authorization: `Basic ${btoa('admin:test-admin')}` }, redirect: 'manual' });
+    expect(basic.status).toBe(303);
+
+    const { cookie } = await adminAuth();
+    const ok = await fetchApp('/admin', { headers: { cookie } });
+    expect(ok.status).toBe(200);
+  });
+
+  it('hides the Organizers link from riders without the role', async () => {
+    const { cookie } = await loginAs('rider@x.co');
+    const html = await (await fetchApp('/races', { headers: { cookie } })).text();
+    const navLink = /<a href="\/admin"[^>]*>\s*Organizers/;
+    expect(html).not.toMatch(navLink);
+    const admin = await adminAuth();
+    expect(await (await fetchApp('/races', { headers: admin })).text()).toMatch(navLink);
   });
 
   it('creates a race and exports riders as CSV', async () => {
+    const auth = await adminAuth();
     const res = await fetchApp(
       '/admin/races',
       form(
@@ -388,7 +422,7 @@ describe('demo seed and photos', () => {
   });
 
   it('lets organizers pick a photo and add schedule lines', async () => {
-    const auth = { authorization: `Basic ${btoa('admin:test-admin')}` };
+    const auth = await adminAuth();
     const base = { name: 'Pic Test', discipline: 'xc', start_date: '2099-06-01', registration_closes: '2099-05-31', city: 'Ely', region: 'MN' };
     const bad = await fetchApp('/admin/races', form({ ...base, hero_image: 'nope' }, auth));
     expect(bad.status).toBe(400);

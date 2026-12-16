@@ -173,6 +173,8 @@ notepad .env.production                 # fill in the real values
 ```
 
 Every key in the file is uploaded as a secret, so keep only these four in it.
+The database ID is not a secret and goes in `.env` instead (see the README's
+first-deploy steps).
 Secrets that aren't in the file stay as they were on the Worker, and a plain
 `npm run deploy` leaves all of them alone. Changing `SESSION_SECRET` later logs
 everyone out.

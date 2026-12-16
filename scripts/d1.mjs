@@ -6,7 +6,7 @@
 //
 // Why a script: `cf d1` commands take the database ID (not its name), and cf
 // has no `--file` option for running a SQL file. This reads the ID from
-// cloudflare.config.ts so it lives in one place, and feeds seed files to
+// D1_DATABASE_ID in .env (see .env.example), and feeds seed files to
 // `cf d1 raw` in batches. It runs cf through Node directly, so it behaves the
 // same in PowerShell, cmd and bash.
 import { spawnSync } from 'node:child_process';
@@ -26,11 +26,23 @@ function usage(msg) {
   process.exit(1);
 }
 
-function databaseId() {
-  const config = readFileSync(join(root, 'cloudflare.config.ts'), 'utf8');
-  const match = config.match(/D1_DATABASE_ID\s*=\s*["']([0-9a-fA-F-]{32,36})["']/);
-  if (!match) usage('could not find D1_DATABASE_ID in cloudflare.config.ts');
-  return match[1];
+// Same rules as cloudflare.config.ts: the ID comes from D1_DATABASE_ID in the
+// git-ignored .env file (or the shell environment). Local runs fall back to the
+// same stand-in ID the config uses, so they hit the same local database.
+const LOCAL_PLACEHOLDER_ID = '00000000-0000-4000-8000-000000000000';
+
+function databaseId(remote) {
+  try {
+    process.loadEnvFile(join(root, '.env'));
+  } catch {
+    // No .env file.
+  }
+  const id = process.env.D1_DATABASE_ID?.trim();
+  if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    usage(`D1_DATABASE_ID in .env is not a database ID: "${id}"`);
+  }
+  if (!id && remote) usage('set D1_DATABASE_ID in .env first (copy .env.example; see README)');
+  return id || LOCAL_PLACEHOLDER_ID;
 }
 
 function cf(args, { quiet = false } = {}) {
@@ -90,7 +102,7 @@ function batches(statements) {
 const [command, target] = process.argv.slice(2);
 if (target !== '--local' && target !== '--remote') usage('pass --local or --remote');
 const local = target === '--local' ? ['--local'] : [];
-const id = databaseId();
+const id = databaseId(target === '--remote');
 
 if (command === 'migrate') {
   cf(['d1', 'migrations', 'apply', id, '--dir', 'migrations', ...local]);

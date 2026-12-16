@@ -87,8 +87,11 @@ Enduro, and leaves Timberline Enduro with 6 spots.
 ## First deploy to Cloudflare
 
 1. Create a free Cloudflare account, then log in from the CLI: `npx cf auth login`
-2. Create the database: `npx cf d1 create --name shreddit-world`
-   and paste the printed `id` into `D1_DATABASE_ID` in `cloudflare.config.ts`.
+2. Create the database: `npx cf d1 create --name shreddit-world`. Then copy
+   `.env.example` to `.env` (`Copy-Item .env.example .env`) and set
+   `D1_DATABASE_ID` to the printed `id`. `.env` is git-ignored: environment
+   config stays out of the code. Deploys and the `db:*:remote` scripts stop
+   with an error if it's missing; local dev and tests don't need it.
 3. Create tables and (optionally) demo data:
    `npm run db:migrate:remote` and `npm run db:seed:remote`
 4. Put the production secrets (the four Auth0/session values from
@@ -118,7 +121,15 @@ on the Worker. Run `npm run deploy:secrets` again whenever you change one.
 
 `cf d1` commands need the database ID rather than its name, and `cf` has no
 "run this SQL file" command, so the `db:*` scripts go through
-`scripts/d1.mjs`, which reads `D1_DATABASE_ID` from `cloudflare.config.ts`.
+`scripts/d1.mjs`, which reads `D1_DATABASE_ID` from `.env`.
+
+### Environment files (all git-ignored except the examples)
+
+| File | Holds | Used by |
+| --- | --- | --- |
+| `.env` (from `.env.example`) | `D1_DATABASE_ID` and other non-secret deploy settings | `cloudflare.config.ts`, `scripts/d1.mjs` |
+| `.dev.vars` (from `.dev.vars.example`) | Auth0 and session secrets for local dev | `npm run dev` |
+| `.env.production` | Auth0 and session secrets for production, and nothing else (every key is uploaded as a secret) | `npm run deploy:secrets` |
 
 ## Custom domain (shreddit.world on Squarespace)
 

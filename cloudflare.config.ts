@@ -6,7 +6,7 @@ import { bindings, defineConfig } from "cf/config";
  * placeholder, but it must look like a UUID: cf rejects all-zero IDs.
  * scripts/d1.mjs reads this line, so keep it a plain string literal.
  */
-export const D1_DATABASE_ID = "00000000-0000-4000-8000-000000000000";
+export const D1_DATABASE_ID = "81e980e0-adc9-4a83-87e2-5db26e152971";
 
 export default defineConfig({
   worker: {

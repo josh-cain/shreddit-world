@@ -30,7 +30,7 @@ import {
   type AuthEnv,
   type SessionUser,
 } from './auth';
-import { parseRace, parseRegistration, parseSearch } from './validation';
+import { parseRace, parseRiderDetails, parseSearch, waiverAccepted, WAIVER_REQUIRED } from './validation';
 import { getPhoto } from './photos';
 import { Layout } from './views/layout';
 import {
@@ -45,6 +45,7 @@ import {
   RaceDetailPage,
   RaceListPage,
   registrationStatus,
+  WaiverPage,
 } from './views/pages';
 import { AdminHome, AdminNewRace, AdminRace } from './views/admin';
 
@@ -102,7 +103,6 @@ app.get('/races/:slug', async (c) => {
     values.first_name = user.first_name ?? '';
     values.last_name = user.last_name ?? '';
     values.team = user.team ?? '';
-    values.emergency_contact = user.emergency_contact ?? '';
   }
   return page(
     c,
@@ -117,33 +117,71 @@ function riderView(c: Ctx) {
   return u ? { email: u.email, name: u.name } : null;
 }
 
-app.post('/races/:slug/register', async (c) => {
-  const race = await getRaceBySlug(c.env.DB, c.req.param('slug'));
-  if (!race) return page(c, 'Not found', <NotFoundPage />, 404);
+/**
+ * Registration is two steps, both posts so nothing is saved until the end:
+ *   1. POST /races/:slug/waiver   the rider's details from the race page; shows the waiver page.
+ *   2. POST /races/:slug/register the same details (as hidden fields) plus the accepted waiver.
+ * Each step re-checks login, whether the race is open, and the details.
+ */
+async function registrationStep(c: Ctx) {
+  const race = await getRaceBySlug(c.env.DB, c.req.param('slug')!);
+  if (!race) return { done: page(c, 'Not found', <NotFoundPage />, 404) } as const;
 
   const user = c.get('user');
   // Registration requires an Auth0 login. Send the rider to log in, then back to this race.
-  if (!user) return c.redirect(`/login?returnTo=${encodeURIComponent(`/races/${race.slug}#register`)}`, 303);
+  if (!user) return { done: c.redirect(`/login?returnTo=${encodeURIComponent(`/races/${race.slug}#register`)}`, 303) } as const;
 
   const rerender = (form: Parameters<typeof RaceDetailPage>[0]['form'], status: 400 | 409) =>
     page(c, race.name, <RaceDetailPage race={race} today={today()} rider={riderView(c)} loginEnabled form={form} />, status);
 
   const status = registrationStatus(race, today());
-  if (!status.open) return rerender({ notice: `${status.label}.` }, 409);
+  if (!status.open) return { done: rerender({ notice: `${status.label}.` }, 409) } as const;
 
   const body = await c.req.parseBody();
   // The account's email wins over anything posted, so registrations match the Auth0 profile.
   if (user.email) body.email = user.email;
-  const parsed = parseRegistration(body, race);
-  if (!parsed.ok) return rerender({ errors: parsed.errors, values: parsed.values }, 400);
+  const parsed = parseRiderDetails(body, race);
+  if (!parsed.ok) return { done: rerender({ errors: parsed.errors, values: parsed.values }, 400) } as const;
 
-  const result = await createRegistration(c.env.DB, race, parsed.value, user.id);
+  return { race, user, body, details: parsed.value, rerender } as const;
+}
+
+// Without posted details there's nothing to sign, so send the rider back to the form.
+app.get('/races/:slug/waiver', (c) => c.redirect(`/races/${c.req.param('slug')}#register`, 303));
+
+app.post('/races/:slug/waiver', async (c) => {
+  const step = await registrationStep(c);
+  if ('done' in step) return step.done;
+  return page(c, `Waiver · ${step.race.name}`, <WaiverPage race={step.race} details={step.details} />);
+});
+
+// "Edit details" on the waiver page: back to the race page with the form filled in.
+app.post('/races/:slug/details', async (c) => {
+  const race = await getRaceBySlug(c.env.DB, c.req.param('slug'));
+  if (!race) return page(c, 'Not found', <NotFoundPage />, 404);
+  const body = await c.req.parseBody();
+  const values = Object.fromEntries(
+    ['first_name', 'last_name', 'email', 'category', 'team'].map((k) => [k, typeof body[k] === 'string' ? body[k] : '']),
+  );
+  return page(c, race.name, <RaceDetailPage race={race} today={today()} rider={riderView(c)} loginEnabled={!!authConfig(c.env)} form={{ values }} />);
+});
+
+app.post('/races/:slug/register', async (c) => {
+  const step = await registrationStep(c);
+  if ('done' in step) return step.done;
+  const { race, user, details, rerender } = step;
+
+  if (!waiverAccepted(step.body)) {
+    return page(c, `Waiver · ${race.name}`, <WaiverPage race={race} details={details} error={WAIVER_REQUIRED} />, 400);
+  }
+
+  const result = await createRegistration(c.env.DB, race, details, user.id);
   if (!result.ok) {
     const notice =
       result.reason === 'duplicate'
         ? 'You (or that email) are already registered for this race. See "My registrations" for your confirmation.'
         : 'Sorry, this race just sold out.';
-    return rerender({ notice, values: { ...parsed.value, team: parsed.value.team ?? '' } }, 409);
+    return rerender({ notice, values: { ...details, team: details.team ?? '' } }, 409);
   }
   return c.redirect(`/registrations/${result.confirmation_code}?new=1`, 303);
 });
@@ -306,7 +344,7 @@ app.get('/admin/races/:slug/registrations.csv', async (c) => {
   const race = await getRaceBySlug(c.env.DB, c.req.param('slug'));
   if (!race) return c.text('Not found', 404);
   const rows = await listRegistrations(c.env.DB, race.id);
-  const header = ['confirmation_code', 'first_name', 'last_name', 'email', 'category', 'team', 'emergency_contact', 'created_at'] as const;
+  const header = ['confirmation_code', 'first_name', 'last_name', 'email', 'category', 'team', 'created_at'] as const;
   const csv = [header.join(','), ...rows.map((r) => header.map((h) => csvCell(r[h])).join(','))].join('\r\n');
   return c.body(csv, 200, {
     'content-type': 'text/csv; charset=utf-8',

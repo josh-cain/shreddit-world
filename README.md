@@ -16,7 +16,8 @@ storage with generous daily read/write allowances.
 ## Features
 
 - `/` and `/races`: search and filter upcoming races (keyword, discipline, state, date range)
-- `/races/:slug`: race details plus a registration form (category, team, emergency contact, waiver)
+- `/races/:slug`: race details plus step 1 of registration (name, category, team)
+- `/races/:slug/waiver`: step 2 of registration, the event waiver on its own page
 - Rider login with [Auth0](docs/auth0.md): browsing is public, registering requires login. Registrations
   are saved against the rider's Auth0 account (`sub`), and their details prefill the next registration
 - `/me/registrations`: a logged-in rider's upcoming and past registrations

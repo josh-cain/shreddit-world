@@ -146,7 +146,6 @@ export function AdminRace(props: { race: RaceWithCount; registrations: Registrat
                 <th>Email</th>
                 <th>Category</th>
                 <th>Team</th>
-                <th>Emergency contact</th>
                 <th>Code</th>
                 <th>Registered (UTC)</th>
               </tr>
@@ -161,7 +160,6 @@ export function AdminRace(props: { race: RaceWithCount; registrations: Registrat
                   <td>{g.email}</td>
                   <td>{g.category}</td>
                   <td>{g.team ?? ''}</td>
-                  <td>{g.emergency_contact}</td>
                   <td>
                     <span class="code-chip">{g.confirmation_code}</span>
                   </td>

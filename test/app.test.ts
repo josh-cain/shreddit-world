@@ -30,7 +30,7 @@ async function addRace(slug: string, over: Record<string, unknown> = {}) {
 }
 
 const rider = (email: string) => ({
-  first_name: 'Ada', last_name: 'Shred', email, category: 'Open', emergency_contact: 'Bob 555-0100', waiver: 'yes',
+  first_name: 'Ada', last_name: 'Shred', email, category: 'Open', waiver: 'yes',
 });
 
 /** Creates a rider account and returns a Cookie header for a logged-in session. */
@@ -92,7 +92,7 @@ describe('registration', () => {
     await addRace('dirt-2099');
     const html = await (await fetchApp('/races/dirt-2099')).text();
     expect(html).toContain('Log in to register');
-    expect(html).not.toContain('name="emergency_contact"');
+    expect(html).not.toContain('name="first_name"');
 
     const res = await fetchApp('/races/dirt-2099/register', form(rider('a@x.co')));
     expect(res.status).toBe(303);
@@ -104,7 +104,7 @@ describe('registration', () => {
   it('registers a logged-in rider against their account, using the account email', async () => {
     await addRace('dirt-2099');
     const { cookie, user } = await loginAs('ada@example.com');
-    const res = await fetchApp('/races/dirt-2099/register', form(rider('someone-else@x.co'), { cookie }));
+    const res = await fetchApp('/races/dirt-2099/register', form({ ...rider('someone-else@x.co'), team: 'Dirt Crew' }, { cookie }));
     expect(res.status).toBe(303);
     const location = res.headers.get('location')!;
     expect(location).toMatch(/^\/registrations\/SW-[A-Z2-9]{8}\?new=1$/);
@@ -116,11 +116,11 @@ describe('registration', () => {
     expect(row).toEqual({ email: 'ada@example.com', user_id: user.id });
 
     // Rider details are remembered on the account and prefill the next form.
-    const saved = await env.DB.prepare('SELECT emergency_contact FROM users WHERE id = ?').bind(user.id).first<{ emergency_contact: string }>();
-    expect(saved?.emergency_contact).toBe('Bob 555-0100');
+    const saved = await env.DB.prepare('SELECT team FROM users WHERE id = ?').bind(user.id).first<{ team: string }>();
+    expect(saved?.team).toBe('Dirt Crew');
     await addRace('mud-2099');
     const next = await (await fetchApp('/races/mud-2099', { headers: { cookie } })).text();
-    expect(next).toContain('value="Bob 555-0100"');
+    expect(next).toContain('value="Dirt Crew"');
   });
 
   it("hides an account's confirmation page from other riders", async () => {
@@ -151,12 +151,73 @@ describe('registration', () => {
   it('rejects invalid input with field errors', async () => {
     await addRace('dirt-2099');
     const { cookie } = await loginAs(null);
-    const res = await fetchApp('/races/dirt-2099/register', form({ ...rider('not-an-email'), category: 'Pro', waiver: '' }, { cookie }));
-    expect(res.status).toBe(400);
+    for (const step of ['waiver', 'register']) {
+      const res = await fetchApp(`/races/dirt-2099/${step}`, form({ ...rider('not-an-email'), category: 'Pro' }, { cookie }));
+      expect(res.status).toBe(400);
+      const html = await res.text();
+      expect(html).toContain('Enter a valid email address.');
+      expect(html).toContain('Pick a category.');
+      expect(html).toContain('Step 1 of 2');
+    }
+  });
+
+  it('asks for the details first, then shows the waiver on its own page', async () => {
+    await addRace('dirt-2099');
+    const { cookie } = await loginAs('ada@example.com');
+
+    // Step 1 lives on the race page and has no waiver or emergency contact.
+    const racePage = await (await fetchApp('/races/dirt-2099', { headers: { cookie } })).text();
+    expect(racePage).toContain('action="/races/dirt-2099/waiver"');
+    expect(racePage).not.toContain('name="waiver"');
+    expect(racePage).not.toMatch(/emergency/i);
+
+    // Step 2: the waiver page carries the details forward and saves nothing yet.
+    const { waiver: _, ...details } = rider('');
+    const res = await fetchApp('/races/dirt-2099/waiver', form({ ...details, team: 'Dirt Crew' }, { cookie }));
+    expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain('Enter a valid email address.');
-    expect(html).toContain('Pick a category.');
-    expect(html).toContain('You must accept the waiver');
+    expect(html).toContain('Event waiver');
+    expect(html).toContain('action="/races/dirt-2099/register"');
+    expect(html).toContain('name="waiver"');
+    expect(html).toContain('<input type="hidden" name="category" value="Open"/>');
+    expect(html).toContain('<input type="hidden" name="team" value="Dirt Crew"/>');
+    expect(html).toContain('<input type="hidden" name="email" value="ada@example.com"/>');
+    const { n } = (await env.DB.prepare('SELECT COUNT(*) AS n FROM registrations').first<{ n: number }>())!;
+    expect(n).toBe(0);
+
+    // Not accepting the waiver keeps the rider on the waiver page.
+    const unsigned = await fetchApp('/races/dirt-2099/register', form({ ...details, team: 'Dirt Crew' }, { cookie }));
+    expect(unsigned.status).toBe(400);
+    const unsignedHtml = await unsigned.text();
+    expect(unsignedHtml).toContain('Event waiver');
+    expect(unsignedHtml).toContain('You must accept the waiver');
+
+    // "Edit details" goes back to the race page with the form filled in.
+    const edit = await (await fetchApp('/races/dirt-2099/details', form({ ...details, team: 'Dirt Crew' }, { cookie }))).text();
+    expect(edit).toContain('value="Dirt Crew"');
+    expect(edit).toMatch(/<option value="Open" selected/);
+
+    // Accepting it registers the rider.
+    const signed = await fetchApp('/races/dirt-2099/register', form({ ...details, team: 'Dirt Crew', waiver: 'yes' }, { cookie }));
+    expect(signed.status).toBe(303);
+    expect(signed.headers.get('location')).toMatch(/^\/registrations\/SW-/);
+  });
+
+  it('requires login for the waiver step and redirects a bare GET back to the form', async () => {
+    await addRace('dirt-2099');
+    const res = await fetchApp('/races/dirt-2099/waiver', form(rider('a@x.co')));
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toMatch(/^\/login/);
+    const get = await fetchApp('/races/dirt-2099/waiver', { redirect: 'manual' });
+    expect(get.status).toBe(303);
+    expect(get.headers.get('location')).toBe('/races/dirt-2099#register');
+  });
+
+  it('no longer stores emergency contacts', async () => {
+    for (const table of ['registrations', 'users']) {
+      const { results } = await env.DB.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
+      expect(results.map((c) => c.name)).not.toContain('emergency_contact');
+    }
   });
 
   it('blocks a second entry per account or email, and enforces capacity', async () => {
@@ -201,8 +262,8 @@ describe('registration', () => {
   it('still looks up older, pre-login registrations by code and email', async () => {
     await addRace('dirt-2099');
     await env.DB.prepare(
-      `INSERT INTO registrations (race_id, confirmation_code, first_name, last_name, email, category, emergency_contact)
-       SELECT id, 'SW-OLDCODE2', 'Ada', 'Shred', 'a@x.co', 'Open', 'Bob' FROM races`,
+      `INSERT INTO registrations (race_id, confirmation_code, first_name, last_name, email, category)
+       SELECT id, 'SW-OLDCODE2', 'Ada', 'Shred', 'a@x.co', 'Open' FROM races`,
     ).run();
     expect((await fetchApp('/registrations/lookup', form({ code: 'SW-OLDCODE2', email: 'wrong@x.co' }))).status).toBe(404);
     const ok = await fetchApp('/registrations/lookup', form({ code: 'sw-oldcode2', email: 'A@x.co' }));
@@ -375,7 +436,7 @@ describe('organizer admin', () => {
     await fetchApp('/races/test-crit-2099/register', form({ ...rider(''), category: 'Cat 3', team: '=HYPERLINK("x")' }, { cookie }));
     const csv = await (await fetchApp('/admin/races/test-crit-2099/registrations.csv', { headers: auth })).text();
     const lines = csv.split('\r\n');
-    expect(lines[0]).toBe('confirmation_code,first_name,last_name,email,category,team,emergency_contact,created_at');
+    expect(lines[0]).toBe('confirmation_code,first_name,last_name,email,category,team,created_at');
     expect(lines[1]).toContain(`"'=HYPERLINK(""x"")"`);
   });
 });

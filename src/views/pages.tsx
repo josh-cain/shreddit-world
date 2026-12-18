@@ -1,4 +1,4 @@
-import { DISCIPLINES, type RaceSearch, type RaceWithCount, type Registration, type UserRegistration } from '../db';
+import { DISCIPLINES, type NewRegistration, type RaceSearch, type RaceWithCount, type Registration, type UserRegistration } from '../db';
 import { HOME_HERO_PHOTO, PHOTOS, getPhoto, photoStyle, type Photo } from '../photos';
 import { lines, pairs, raceCategories, type FieldErrors } from '../validation';
 
@@ -419,7 +419,8 @@ export function RaceDetailPage(props: {
               )}
             </>
           ) : (
-            <form method="post" action={`/races/${race.slug}/register`}>
+            <form method="post" action={`/races/${race.slug}/waiver`}>
+              <p class="step">Step 1 of 2 · Your details</p>
               <div class="row">
                 <div class="field">
                   <label for="first_name">First name</label>
@@ -460,20 +461,8 @@ export function RaceDetailPage(props: {
                 <label for="team">Team / club (optional)</label>
                 <input id="team" name="team" value={values.team ?? ''} />
               </div>
-              <div class="field">
-                <label for="emergency_contact">Emergency contact (name and phone)</label>
-                <input id="emergency_contact" name="emergency_contact" required value={values.emergency_contact ?? ''} />
-                {err('emergency_contact')}
-              </div>
-              <div class="field">
-                <label class="check">
-                  <input type="checkbox" name="waiver" value="yes" required />
-                  <span>I accept the event waiver and understand that racing bikes is gloriously dangerous.</span>
-                </label>
-                {err('waiver')}
-              </div>
               <button type="submit" class="big block">
-                Register · {formatMoney(race.entry_fee_cents)}
+                Continue to waiver →
               </button>
               {race.entry_fee_cents > 0 ? <p class="fine">Entry fee is paid at packet pickup.</p> : null}
             </form>
@@ -481,6 +470,107 @@ export function RaceDetailPage(props: {
         </section>
       </div>
     </>
+  );
+}
+
+/** The fields carried from step 1 to step 2 of registration. */
+const DETAIL_FIELDS = ['first_name', 'last_name', 'email', 'category', 'team'] as const;
+
+/** Step 2 of registration: the event waiver, on its own page. */
+export function WaiverPage(props: { race: RaceWithCount; details: NewRegistration; error?: string }) {
+  const { race, details } = props;
+  const organizer = race.organizer || 'the race organizer';
+  const hidden = DETAIL_FIELDS.map((k) => <input type="hidden" name={k} value={details[k] ?? ''} />);
+  return (
+    <section class="panel waiver">
+      <a class="back" href={`/races/${race.slug}`}>
+        ← {race.name}
+      </a>
+      <p class="step">Step 2 of 2 · Waiver</p>
+      <h1>Event waiver</h1>
+      <dl class="entry-summary">
+        <div>
+          <dt>Rider</dt>
+          <dd>
+            {details.first_name} {details.last_name}
+          </dd>
+        </div>
+        <div>
+          <dt>Race</dt>
+          <dd>
+            {race.name} · {formatDate(race.start_date)}
+          </dd>
+        </div>
+        <div>
+          <dt>Category</dt>
+          <dd>{details.category}</dd>
+        </div>
+        {details.team ? (
+          <div>
+            <dt>Team</dt>
+            <dd>{details.team}</dd>
+          </div>
+        ) : null}
+      </dl>
+
+      <div class="waiver-text" tabindex={0} aria-label="Waiver text">
+        <h2>Release of liability and assumption of risk</h2>
+        <p>
+          In exchange for being allowed to take part in {race.name} in {race.city}, {race.region}, I agree to the
+          following.
+        </p>
+        <ol>
+          <li>
+            <b>Risks.</b> Bike racing is dangerous. Crashes, collisions, falls, mechanical failures, weather, terrain,
+            wildlife and other riders can cause serious injury, permanent disability or death. I take on all of these
+            risks, known and unknown, of my own free will.
+          </li>
+          <li>
+            <b>Fitness and equipment.</b> I am physically fit and trained enough to take part. I am responsible for my
+            bike and gear being safe, and I will wear a properly fitted helmet whenever I am on course.
+          </li>
+          <li>
+            <b>Rules.</b> I will follow the race rules, course markings and the instructions of officials, marshals
+            and medical staff. They may pull me from the race if they think I am unsafe.
+          </li>
+          <li>
+            <b>Medical care.</b> I allow event staff to arrange first aid and emergency medical treatment for me if I
+            need it, and I will pay for any treatment I receive.
+          </li>
+          <li>
+            <b>Release.</b> I release {organizer}, Shreddit World, sponsors, volunteers, landowners and their staff
+            from any claim for injury, loss or damage arising from my taking part, except where caused by their gross
+            negligence or willful misconduct.
+          </li>
+          <li>
+            <b>Photos.</b> Photos and video of me taken at the event may be used to promote the race.
+          </li>
+        </ol>
+        <p>I have read this waiver, I understand it, and I am at least 18 or have a parent or guardian's consent.</p>
+      </div>
+
+      <form method="post" action={`/races/${race.slug}/register`}>
+        {hidden}
+        <div class="field">
+          <label class="check">
+            <input type="checkbox" name="waiver" value="yes" required />
+            <span>
+              I, {details.first_name} {details.last_name}, have read and accept the event waiver.
+            </span>
+          </label>
+          {props.error ? <div class="err">{props.error}</div> : null}
+        </div>
+        <div class="waiver-actions">
+          <button type="submit" formaction={`/races/${race.slug}/details#register`} formnovalidate class="btn secondary">
+            ← Edit details
+          </button>
+          <button type="submit" class="big">
+            Accept and register · {formatMoney(race.entry_fee_cents)}
+          </button>
+        </div>
+        {race.entry_fee_cents > 0 ? <p class="fine">Entry fee is paid at packet pickup.</p> : null}
+      </form>
+    </section>
   );
 }
 

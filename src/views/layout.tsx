@@ -2,7 +2,7 @@ import type { Child } from 'hono/jsx';
 import { isAdmin, type SessionUser } from '../auth';
 
 /** Bump when public/styles.css changes so browsers fetch the new file. */
-const CSS_VERSION = '3';
+const CSS_VERSION = '4';
 
 /** The Shreddit World mark: a mountain ridge riding on a wheel. */
 function Logo() {

@@ -43,26 +43,31 @@ export function parseSearch(query: Record<string, string | undefined>): RaceSear
   return search;
 }
 
-export function parseRegistration(form: FormLike, race: Pick<Race, 'categories'>): Parsed<NewRegistration> {
+/** Step 1 of registration: the rider's details. */
+export function parseRiderDetails(form: FormLike, race: Pick<Race, 'categories'>): Parsed<NewRegistration> {
   const values = {
     first_name: str(form, 'first_name', 80),
     last_name: str(form, 'last_name', 80),
     email: str(form, 'email', 254).toLowerCase(),
     category: str(form, 'category', 80),
     team: str(form, 'team', 120),
-    emergency_contact: str(form, 'emergency_contact', 200),
   };
   const errors: FieldErrors = {};
   if (!values.first_name) errors.first_name = 'First name is required.';
   if (!values.last_name) errors.last_name = 'Last name is required.';
   if (!EMAIL_RE.test(values.email)) errors.email = 'Enter a valid email address.';
   if (!raceCategories(race).includes(values.category)) errors.category = 'Pick a category.';
-  if (!values.emergency_contact) errors.emergency_contact = 'Emergency contact is required.';
-  if (str(form, 'waiver') !== 'yes') errors.waiver = 'You must accept the waiver to register.';
 
   if (Object.keys(errors).length) return { ok: false, errors, values };
   return { ok: true, value: { ...values, team: values.team || null } };
 }
+
+/** Step 2 of registration: the rider must accept the waiver. */
+export function waiverAccepted(form: FormLike): boolean {
+  return str(form, 'waiver') === 'yes';
+}
+
+export const WAIVER_REQUIRED = 'You must accept the waiver to register.';
 
 export function slugify(s: string): string {
   return s

@@ -510,7 +510,6 @@ function demoRider(race, n) {
     email: `demo.${race.slug}.${n}@example.com`,
     category: cats[h[10] % cats.length],
     team: TEAMS[h[11] % TEAMS.length],
-    emergency: `${FIRST[h[12] % FIRST.length]} ${last} 555-01${String(h[13] % 100).padStart(2, '0')}`,
   };
 }
 
@@ -552,9 +551,9 @@ export function buildSeedSql(races = RACES, photoKeys = null) {
     for (let i = 0; i < riders.length; i += 100) {
       const chunk = riders.slice(i, i + 100);
       out.push(
-        'INSERT OR IGNORE INTO registrations (race_id, confirmation_code, first_name, last_name, email, category, team, emergency_contact)',
-        `SELECT (SELECT id FROM races WHERE slug = ${q(race.slug)}), column1, column2, column3, column4, column5, column6, column7 FROM (VALUES`,
-        chunk.map((r) => `  (${[r.code, r.first, r.last, r.email, r.category, r.team, r.emergency].map(q).join(', ')})`).join(',\n'),
+        'INSERT OR IGNORE INTO registrations (race_id, confirmation_code, first_name, last_name, email, category, team)',
+        `SELECT (SELECT id FROM races WHERE slug = ${q(race.slug)}), column1, column2, column3, column4, column5, column6 FROM (VALUES`,
+        chunk.map((r) => `  (${[r.code, r.first, r.last, r.email, r.category, r.team].map(q).join(', ')})`).join(',\n'),
         ');',
         '',
       );

@@ -62,7 +62,6 @@ export interface Registration {
   email: string;
   category: string;
   team: string | null;
-  emergency_contact: string;
   user_id: number | null;
   created_at: string;
 }
@@ -76,7 +75,6 @@ export interface User {
   first_name: string | null;
   last_name: string | null;
   team: string | null;
-  emergency_contact: string | null;
   created_at: string;
   last_login_at: string;
 }
@@ -149,7 +147,6 @@ export interface NewRegistration {
   email: string;
   category: string;
   team: string | null;
-  emergency_contact: string;
 }
 
 export type RegisterResult =
@@ -172,20 +169,20 @@ export async function createRegistration(
       db
         .prepare(
           `INSERT INTO registrations
-             (race_id, confirmation_code, first_name, last_name, email, category, team, emergency_contact, user_id)
-           SELECT r.id, ?, ?, ?, ?, ?, ?, ?, ?
+             (race_id, confirmation_code, first_name, last_name, email, category, team, user_id)
+           SELECT r.id, ?, ?, ?, ?, ?, ?, ?
            FROM races r
            WHERE r.id = ?
              AND (SELECT COUNT(*) FROM registrations g WHERE g.race_id = r.id) < r.capacity`,
         )
-        .bind(code, reg.first_name, reg.last_name, reg.email, reg.category, reg.team, reg.emergency_contact, userId, race.id),
+        .bind(code, reg.first_name, reg.last_name, reg.email, reg.category, reg.team, userId, race.id),
       // Remember the rider's details on their account to prefill their next registration.
       db
         .prepare(
-          `UPDATE users SET first_name = ?, last_name = ?, team = ?, emergency_contact = ?
+          `UPDATE users SET first_name = ?, last_name = ?, team = ?
            WHERE id = ? AND changes() > 0`,
         )
-        .bind(reg.first_name, reg.last_name, reg.team, reg.emergency_contact, userId),
+        .bind(reg.first_name, reg.last_name, reg.team, userId),
     ]);
     if (!result || result.meta.changes === 0) return { ok: false, reason: 'full' };
     return { ok: true, confirmation_code: code };

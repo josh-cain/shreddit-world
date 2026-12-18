@@ -213,6 +213,20 @@ describe('registration', () => {
     expect(get.headers.get('location')).toBe('/races/dirt-2099#register');
   });
 
+  it('sends a rider whose account no longer exists back to log in', async () => {
+    await addRace('dirt-2099');
+    const { cookie, user } = await loginAs('a@x.co');
+    await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id).run();
+    for (const step of ['waiver', 'register']) {
+      const res = await fetchApp(`/races/dirt-2099/${step}`, form(rider(''), { cookie }));
+      expect(res.status).toBe(303);
+      expect(res.headers.get('location')).toMatch(/^\/login/);
+      expect(res.headers.get('set-cookie')).toMatch(/sw_session=;/);
+    }
+    const { n } = (await env.DB.prepare('SELECT COUNT(*) AS n FROM registrations').first<{ n: number }>())!;
+    expect(n).toBe(0);
+  });
+
   it('no longer stores emergency contacts', async () => {
     for (const table of ['registrations', 'users']) {
       const { results } = await env.DB.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();

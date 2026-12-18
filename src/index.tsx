@@ -129,7 +129,14 @@ async function registrationStep(c: Ctx) {
 
   const user = c.get('user');
   // Registration requires an Auth0 login. Send the rider to log in, then back to this race.
-  if (!user) return { done: c.redirect(`/login?returnTo=${encodeURIComponent(`/races/${race.slug}#register`)}`, 303) } as const;
+  const toLogin = () => c.redirect(`/login?returnTo=${encodeURIComponent(`/races/${race.slug}#register`)}`, 303);
+  if (!user) return { done: toLogin() } as const;
+  // A valid cookie can outlive its account row (a reset or different local database, a deleted
+  // user). Registrations reference the account, so make the rider log in again to recreate it.
+  if (!(await getUser(c.env.DB, user.id))) {
+    endSession(c);
+    return { done: toLogin() } as const;
+  }
 
   const rerender = (form: Parameters<typeof RaceDetailPage>[0]['form'], status: 400 | 409) =>
     page(c, race.name, <RaceDetailPage race={race} today={today()} rider={riderView(c)} loginEnabled form={form} />, status);

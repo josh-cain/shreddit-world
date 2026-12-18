@@ -182,6 +182,13 @@ app.post('/races/:slug/register', async (c) => {
     return page(c, `Waiver · ${race.name}`, <WaiverPage race={race} details={details} error={WAIVER_REQUIRED} />, 400);
   }
 
+  // TODO: AI agents may not sign waivers on behalf of riders. Not implemented yet.
+  // This is where a check would go: the waiver checkbox is ticked, but nothing is saved yet.
+  // Call the detection service with what it needs from this request (e.g. c.req.raw headers
+  // and user.id). If the request came from an AI agent, refuse before createRegistration runs:
+  // return the WaiverPage with an error explaining that the rider must accept the waiver
+  // themselves, with status 403.
+
   const result = await createRegistration(c.env.DB, race, details, user.id);
   if (!result.ok) {
     const notice =
